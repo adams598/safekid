@@ -4,6 +4,7 @@ import { Platform } from 'react-native';
 function resolveBaseUrl(): string {
   const configured = process.env.EXPO_PUBLIC_API_URL;
   if (configured) return configured.replace(/\/$/, '');
+  if (Platform.OS === 'web' && !__DEV__) return window.location.origin;
   if (Platform.OS === 'web') return `${window.location.protocol}//${window.location.hostname}:3000`;
   // In development a phone reaches the computer through the address Expo is served from.
   const host = Constants.expoConfig?.hostUri?.split(':')[0];

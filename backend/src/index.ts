@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import { createServer } from 'node:http';
+import { createServer, RequestListener, Server } from 'node:http';
 import nodemailer from 'nodemailer';
 import { createApp } from './app';
 import { loadConfig } from './config';
@@ -10,8 +10,21 @@ import { startJobs } from './jobs';
 import { expoPush } from './push';
 import { attachRealtime } from './realtime';
 
+const starting: RequestListener = (_req, res) => void res.writeHead(503, { 'Retry-After': '2' }).end();
+
+const listen = (http: Server, port: number) =>
+  new Promise<void>((resolve, reject) => {
+    http.once('error', (e: NodeJS.ErrnoException) => reject(
+      e.code === 'EADDRINUSE' ? new Error(`SafeKid est déjà ouvert dans une autre fenêtre (port ${port}). Fermez-la, puis recommencez.`) : e,
+    ));
+    http.listen(port, resolve);
+  });
+
 async function main() {
   const config = loadConfig(process.env);
+  // The port is taken first: two programs opening the same local database would corrupt it.
+  const http = createServer(starting);
+  await listen(http, config.PORT);
   const db = await openDb({ url: config.DATABASE_URL, localDir: config.LOCAL_DB_DIR });
   await migrate(db);
   if (config.NODE_ENV === 'development' && !config.DATABASE_URL) await createDemoDevices({ db });
@@ -31,14 +44,13 @@ async function main() {
     notifyUsers: () => undefined,
     disconnectSession: () => undefined,
   };
-  const http = createServer(createApp(ctx));
+  http.off('request', starting);
+  http.on('request', createApp(ctx));
   const io = attachRealtime(http, ctx);
   const stopJobs = startJobs(ctx);
-  http.listen(config.PORT, () => {
-    console.log(`SafeKid écoute sur http://localhost:${config.PORT}`);
-    console.log(config.DATABASE_URL ? 'Base : PostgreSQL' : `Base locale : ${config.LOCAL_DB_DIR}`);
-    if (!config.GOOGLE_MAPS_API_KEY) console.log('GOOGLE_MAPS_API_KEY absente : pas d’itinéraire dans l’application.');
-  });
+  console.log(`SafeKid écoute sur http://localhost:${config.PORT}`);
+  console.log(config.DATABASE_URL ? 'Base : PostgreSQL' : `Base locale : ${config.LOCAL_DB_DIR}`);
+  if (!config.GOOGLE_MAPS_API_KEY) console.log('GOOGLE_MAPS_API_KEY absente : pas d’itinéraire dans l’application.');
 
   let stopping = false;
   const stop = async () => {

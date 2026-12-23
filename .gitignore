@@ -43,3 +43,4 @@ Thumbs.db
 
 # Base de données locale
 .data/
+dist-demo/

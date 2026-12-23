@@ -1,3 +1,4 @@
+import { createInterface } from 'node:readline';
 import { parseArgs } from 'node:util';
 
 const SCENARIOS = {
@@ -14,6 +15,7 @@ const { values: a } = parseArgs({
     lat: { type: 'string', default: '3.8480' },
     lng: { type: 'string', default: '11.5021' },
     vitesse: { type: 'string', default: '6' },
+    menu: { type: 'boolean', default: false },
     serveur: { type: 'string', default: 'http://localhost:3000' },
   },
 });
@@ -26,7 +28,12 @@ const start = { lat: Number(a.lat), lng: Number(a.lng) };
 const speed = Number(a.vitesse);
 let tick = 0;
 
+let walking = 0;
+let menuMetres = 0;
+let sosAsked = false;
+
 function metresFromStart(): number {
+  if (a.menu) return (menuMetres = Math.max(0, menuMetres + walking * EVERY * speed));
   const s = tick * EVERY;
   if (a.scenario === 'sortie') return Math.max(0, s - 20) * speed;
   if (a.scenario === 'retour') return Math.max(0, 900 - s * speed);
@@ -38,8 +45,9 @@ async function step() {
   const noise = () => ((Math.random() - 0.5) * 8) / 111195;
   const battery = a.scenario === 'batterie' ? Math.max(1, 24 - tick * 2) : 82;
   const point = { ageS: 0, acc: 12, method: 'gnss', lat: start.lat + (m * 0.8) / 111195 + noise(), lng: start.lng + (m * 0.6) / 111195 + noise(), battery };
-  const sos = a.scenario === 'sos' && tick === 2 ? { ageS: 0 } : null;
+  const sos = sosAsked || (a.scenario === 'sos' && tick === 2) ? { ageS: 0 } : null;
   tick++;
+  sosAsked = false;
   try {
     const res = await fetch(`${a.serveur}/device/v1/positions`, {
       method: 'POST',
@@ -54,6 +62,20 @@ async function step() {
     console.log('Le serveur ne répond pas.');
   }
 }
-console.log(`Puce ${a.puce} : ${SCENARIOS[a.scenario as keyof typeof SCENARIOS]} (Ctrl+C pour arrêter)`);
+if (a.menu) {
+  const say = () => console.log('\nTapez un chiffre puis Entrée :\n  1  l’enfant s’éloigne\n  2  l’enfant revient\n  3  l’enfant s’arrête\n  4  l’enfant appuie sur SOS\n');
+  console.log(`Puce de démonstration, code DEMO${a.puce}. Gardez cette fenêtre ouverte.`);
+  say();
+  createInterface({ input: process.stdin }).on('line', (line) => {
+    const key = line.trim();
+    if (key === '1') walking = 1;
+    else if (key === '2') walking = -1;
+    else if (key === '3') walking = 0;
+    else if (key === '4') {
+      sosAsked = true;
+      void step();
+    } else say();
+  });
+} else console.log(`Puce ${a.puce} : ${SCENARIOS[a.scenario as keyof typeof SCENARIOS]} (Ctrl+C pour arrêter)`);
 void step();
 setInterval(step, EVERY * 1000);

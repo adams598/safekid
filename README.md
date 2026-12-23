@@ -38,6 +38,10 @@ Scénarios : `maison`, `sortie`, `retour`, `sos`, `batterie`. Options : `--puce 
 
 Sur un téléphone, en Wi-Fi sur le même réseau : `npm start` dans `app/`, puis scannez le QR code avec Expo Go. Les notifications téléphone fermé demandent une version installée de l'application (compte Expo).
 
+## Paquet sans installation (Windows)
+
+`npm run pack:demo` dans `backend/` construit `dist-demo/SafeKid` : un dossier à envoyer en ZIP, qui se lance d'un double-clic. Il faut seulement Node.js sur l'ordinateur.
+
 ## Réglages
 
 Copiez `backend/.env.example` en `backend/.env` et `app/.env.example` en `app/.env`. Ces fichiers ne doivent jamais être envoyés sur GitHub.
@@ -49,7 +53,7 @@ Copiez `backend/.env.example` en `backend/.env` et `app/.env.example` en `app/.e
 | Serveur d'emails | « Mot de passe oublié » indisponible |
 | Projet Expo | alertes seulement quand l'application est ouverte |
 
-En production, `DATABASE_URL` (PostgreSQL) et `WEB_ORIGINS` sont nécessaires. Construire : `npm run build && npm start` dans `backend/`, `npm run build:web` dans `app/`.
+En production, `DATABASE_URL` (PostgreSQL) et `WEB_ORIGINS` sont nécessaires. Construire : `npm run build && npm start` dans `backend/`, `npm run build:web` dans `app/`. Avec `WEB_DIR=../app/dist`, le serveur affiche aussi le site.
 
 ## Vraies puces
 

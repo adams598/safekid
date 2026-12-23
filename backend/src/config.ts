@@ -5,6 +5,7 @@ const schema = z.object({
   PORT: z.coerce.number().int().default(3000),
   DATABASE_URL: z.string().optional(),
   LOCAL_DB_DIR: z.string().default('./.data/db'),
+  WEB_DIR: z.string().optional(),
   WEB_ORIGINS: z.string().default(''),
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
   GATEWAY_SECRET: z.string().min(24).optional(),

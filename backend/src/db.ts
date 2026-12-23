@@ -51,7 +51,11 @@ export async function openDb(opts: { url?: string; localDir?: string }): Promise
     return fromPool(pool);
   }
   if (opts.localDir) fs.mkdirSync(path.dirname(opts.localDir), { recursive: true });
-  return fromPGlite(await PGlite.create(opts.localDir));
+  try {
+    return fromPGlite(await PGlite.create(opts.localDir));
+  } catch {
+    throw new Error(`La base locale ne s’ouvre pas. Pour repartir de zéro, supprimez le dossier ${opts.localDir}`);
+  }
 }
 
 export async function migrate(db: Db): Promise<void> {

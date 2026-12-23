@@ -14,6 +14,7 @@
     "test": "vitest run",
     "type-check": "tsc --noEmit",
     "device:create": "tsx scripts/create-device.ts",
+    "pack:demo": "node scripts/pack-demo.mjs",
     "simulate": "tsx scripts/simulate.ts"
   },
   "dependencies": {
@@ -36,6 +37,7 @@
     "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.23.1",
     "@types/supertest": "^7.2.1",
+    "esbuild": "^0.28.2",
     "socket.io-client": "^4.8.4",
     "supertest": "^7.3.2",
     "tsx": "^4.23.16",
