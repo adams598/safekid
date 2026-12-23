@@ -1,16 +1,19 @@
-import React from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import React from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { Navigation } from './src/navigation';
+import { StoreProvider } from './src/api/store';
+import { Navigation } from './src/nav';
+import { ConfirmProvider } from './src/ui';
 
 export default function App() {
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
-      <SafeAreaProvider>
-        <StatusBar style="dark" />
-        <Navigation />
-      </SafeAreaProvider>
-    </GestureHandlerRootView>
+    <SafeAreaProvider>
+      <StoreProvider>
+        <ConfirmProvider>
+          <StatusBar style="auto" />
+          <Navigation />
+        </ConfirmProvider>
+      </StoreProvider>
+    </SafeAreaProvider>
   );
 }

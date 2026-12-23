@@ -1,91 +1,63 @@
-# SafeKid 🛡️
+# SafeKid
 
-Application mobile de protection et de localisation d'enfants en temps réel.
+Une puce GPS portée par l'enfant, une application pour les parents : position sur la carte, alerte quand l'enfant quitte un lieu sûr ou appuie sur SOS, chemin pour le rejoindre, partage avec les proches, rapports.
 
-## Architecture
+- `backend/` : serveur (Node.js, Express, Socket.io, PostgreSQL)
+- `app/` : application iPhone, Android, tablette et ordinateur (Expo, React Native)
+
+## Essayer sur son ordinateur
+
+Il faut Node.js 22 ou plus récent. Aucune base de données ni clé à installer.
+
+Terminal 1, le serveur :
 
 ```
-safekid/
-├── app/          # Application mobile (React Native + Expo)
-├── backend/      # Serveur API + temps réel (Node.js + Socket.io)
-└── README.md
-```
-
-## Fonctionnalités
-
-- **Carte en temps réel** — Position exacte des enfants sur carte
-- **Zones de sécurité** — Définir des zones (maison, école, famille) avec alertes
-- **Alertes instantanées** — Notification push dès qu'une zone est franchie
-- **Navigation GPS** — Mode navigation à pied ou en voiture vers l'enfant
-- **Rapports** — Historique des déplacements (semaine / mois / trimestre)
-- **Multi-parents** — Inviter d'autres membres de confiance
-- **Multi-enfants** — Gérer plusieurs enfants avec une seule application
-
-## Démarrage rapide
-
-### Application mobile
-
-```bash
-cd app
-npm install
-npm start
-```
-
-Puis scanner le QR code avec l'application Expo Go sur votre téléphone.
-
-### Serveur backend
-
-```bash
 cd backend
 npm install
-cp .env.example .env
-# Éditer .env avec vos clés API
 npm run dev
 ```
 
-## Configuration requise
+Terminal 2, l'application :
 
-### Clés API à obtenir
+```
+cd app
+npm install
+npm run web
+```
 
-1. **Google Maps API Key** — [console.cloud.google.com](https://console.cloud.google.com)
-   - **Backend** : Créer une clé serveur avec "Directions API" activée
-     - Copier dans `backend/.env` → `GOOGLE_MAPS_API_KEY`
-   - **Frontend** : Créer des clés Android et iOS
-     - Mettre dans `app/app.json` → `expo.android.config.googleMaps.apiKey` et `expo.ios.config.googleMaps.apiKey`
+Dans l'application, créez un compte, ajoutez un enfant, puis utilisez le code de puce `DEMO1` (ou `DEMO2`).
 
-2. **EAS Build** (optionnel pour builds natifs)
-   ```bash
-   npm install -g eas-cli
-   eas login
-   eas build:configure
-   ```
+Terminal 3, faire bouger la puce de démonstration :
 
-### Notes de démarrage local
+```
+cd backend
+npm run simulate -- --scenario sortie
+```
 
-- Le backend proxie l'API Google Maps — la clé serveur reste **sécurisée** sur le backend
-- L'app mobile utilise la clé publique Android/iOS pour afficher les cartes
-- Les itinéraires sont calculés par Google Directions API en temps réel (vraies distances, vrais temps)
+Scénarios : `maison`, `sortie`, `retour`, `sos`, `batterie`. Options : `--puce 2`, `--lat`, `--lng`, `--vitesse 5`.
 
-## Technologies
+Sur un téléphone, en Wi-Fi sur le même réseau : `npm start` dans `app/`, puis scannez le QR code avec Expo Go. Les notifications téléphone fermé demandent une version installée de l'application (compte Expo).
 
-### Frontend
-- React Native + Expo SDK 51
-- React Navigation 6 (navigation fluide)
-- react-native-maps (cartes)
-- Zustand (état global)
-- TypeScript
+## Réglages
 
-### Backend
-- Node.js + Express + TypeScript
-- Socket.io (temps réel)
-- JWT (authentification)
-- bcryptjs (sécurité mots de passe)
+Copiez `backend/.env.example` en `backend/.env` et `app/.env.example` en `app/.env`. Ces fichiers ne doivent jamais être envoyés sur GitHub.
 
-## Puce GPS (hardware)
+| Ce qui manque | Sans cela |
+| --- | --- |
+| Clé Google « Routes API » (serveur) | pas de chemin dessiné ; le bouton Google Maps fonctionne |
+| Clé Google Maps (application) | OpenStreetMap sur le web, Plans sur iPhone ; obligatoire pour la version Android installée |
+| Serveur d'emails | « Mot de passe oublié » indisponible |
+| Projet Expo | alertes seulement quand l'application est ouverte |
 
-La puce SafeKid communique avec le backend via :
-- **MQTT** ou **WebSocket** pour les mises à jour de position
-- **Endpoint HTTP POST** `/api/tracking/location` pour les envois moins fréquents
-- **SOS** via Socket event `chip:sos`
+En production, `DATABASE_URL` (PostgreSQL) et `WEB_ORIGINS` sont nécessaires. Construire : `npm run build && npm start` dans `backend/`, `npm run build:web` dans `app/`.
 
-Voir `backend/src/socket/index.ts` et `backend/src/routes/tracking.ts` pour les détails du protocole.
+## Vraies puces
+
+`npm run device:create` dans `backend/` enregistre une puce et donne son code à imprimer sur la boîte. Les traceurs du commerce passent par une passerelle [Traccar](https://www.traccar.org) qui transmet les positions à `POST /internal/traccar` avec l'en-tête `x-gateway-secret`.
+
+## Vérifier
+
+```
+cd backend && npm run type-check && npm test
+cd app && npm run type-check && npm test
+```
