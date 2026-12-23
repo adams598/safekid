@@ -30,18 +30,18 @@ export function Settings() {
         <Notice tone="warn" icon="notifications-off" title="Alertes seulement quand SafeKid est ouvert">Les notifications ne sont pas encore actives dans cette version.</Notice>
       ) : null}
       <Group>
-        <Row icon="person" title={user?.fullName ?? 'Mon compte'} detail={user?.phone} onPress={() => nav.navigate('Account')} />
-        <Row icon="lock-closed-outline" title="Mot de passe" onPress={() => nav.navigate('Password')} />
-        <Row icon="phone-portrait-outline" title="Mes appareils" onPress={() => nav.navigate('Devices')} />
+        <Row title={user?.fullName ?? 'Mon compte'} detail={user?.phone} onPress={() => nav.navigate('Account')} />
+        <Row title="Mot de passe" onPress={() => nav.navigate('Password')} />
+        <Row title="Mes appareils" onPress={() => nav.navigate('Devices')} />
+        <Row title="Vie privée" onPress={() => nav.navigate('Privacy')} />
       </Group>
       <Group>
-        <Row icon="person-add-outline" title="Ajouter un enfant" onPress={() => nav.navigate('AddChild')} />
-        <Row icon="mail-open-outline" title="J’ai reçu un code" detail="Suivre l’enfant d’un proche" onPress={() => nav.navigate('Join')} />
+        <Row title="Ajouter un enfant" onPress={() => nav.navigate('AddChild')} />
+        <Row title="J’ai reçu un code" onPress={() => nav.navigate('Join')} />
       </Group>
       <Group>
-        <Row icon="shield-checkmark-outline" title="Vie privée" detail="Qui voit quoi, et combien de temps" onPress={() => nav.navigate('Privacy')} />
-        <Row icon="log-out-outline" title="Me déconnecter" onPress={() => void out()} />
-        <Row icon="trash-outline" danger title="Supprimer mon compte" onPress={() => nav.navigate('DeleteAccount')} />
+        <Row action title="Me déconnecter" onPress={() => void out()} />
+        <Row danger title="Supprimer mon compte" onPress={() => nav.navigate('DeleteAccount')} />
       </Group>
     </Screen>
   );
@@ -62,12 +62,13 @@ export function Account() {
     nav.goBack();
   });
   return (
-    <Screen title="Mon compte">
-      <Field label="Votre nom" value={fullName} onChangeText={setName} autoComplete="name" />
-      <Field label="Votre numéro de téléphone" hint="Il sert à vous connecter, et vos proches peuvent vous appeler." value={phone} onChangeText={setPhone} keyboardType="phone-pad" autoComplete="tel" />
-      <Field label="Votre email (facultatif)" hint="Utile si vous oubliez votre mot de passe." value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" />
+    <Screen title="Mon compte" action={{ label: 'Enregistrer', strong: true, busy, onPress: () => void save() }}>
+      <Group footer="Votre numéro sert à vous connecter, et vos proches peuvent vous appeler. L’email sert si vous oubliez votre mot de passe.">
+        <Field label="Nom" value={fullName} onChangeText={setName} autoComplete="name" />
+        <Field label="Téléphone" value={phone} onChangeText={setPhone} keyboardType="phone-pad" autoComplete="tel" />
+        <Field label="Email" placeholder="Facultatif" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" />
+      </Group>
       {error ? <Notice tone="danger" icon="alert-circle" title={error} /> : null}
-      <Button label="Enregistrer" busy={busy} onPress={() => void save()} />
     </Screen>
   );
 }
@@ -86,8 +87,10 @@ export function Password() {
   return (
     <Screen title="Mot de passe">
       {done ? <Notice tone="ok" icon="checkmark-circle" title="Mot de passe changé">Vos autres appareils ont été déconnectés.</Notice> : null}
-      <Field label="Mot de passe actuel" value={current} onChangeText={setCurrent} secret autoComplete="current-password" />
-      <Field label="Nouveau mot de passe" hint="Au moins 8 caractères." value={password} onChangeText={setPassword} secret autoComplete="new-password" />
+      <Group>
+        <Field label="Actuel" accessibilityLabel="Mot de passe actuel" value={current} onChangeText={setCurrent} secret autoComplete="current-password" />
+        <Field label="Nouveau" accessibilityLabel="Nouveau mot de passe" placeholder="8 caractères ou plus" value={password} onChangeText={setPassword} secret autoComplete="new-password" />
+      </Group>
       {error ? <Notice tone="danger" icon="alert-circle" title={error} /> : null}
       <Button label="Changer le mot de passe" busy={busy} disabled={!current || !password} onPress={() => void save()} />
     </Screen>
@@ -118,15 +121,15 @@ export function Devices() {
 export function Privacy() {
   return (
     <Screen title="Vie privée">
-      <Group title="Qui voit la position de l’enfant ?" footer="Pour voir la liste ou retirer quelqu’un : ouvrez l’enfant, puis « Famille et proches ».">
-        <Row icon="people-outline" title="Le parent responsable et les proches qu’il a invités" detail="Personne d’autre dans l’application." />
-        <Row icon="server-outline" title="Les positions sont gardées sur le serveur de SafeKid" detail="Il en a besoin pour vous les montrer et vous prévenir." />
+      <Group title="Qui voit la position de l’enfant ?" footer="Pour voir la liste ou retirer quelqu’un : ouvrez l’enfant, puis « Famille ».">
+        <Row title="Le parent responsable et les proches qu’il a invités" detail="Personne d’autre dans l’application." />
+        <Row title="Les positions sont gardées sur le serveur de SafeKid" detail="Il en a besoin pour vous les montrer et vous prévenir." />
       </Group>
       <Group title="Combien de temps ?">
-        <Row icon="time-outline" title="Environ 3 mois" detail="Les positions plus anciennes sont effacées automatiquement." />
+        <Row title="Environ 3 mois" detail="Les positions plus anciennes sont effacées automatiquement." />
       </Group>
       <Group title="Tout effacer">
-        <Row icon="trash-outline" title="Supprimer un enfant ou votre compte" detail="Efface aussitôt ses positions, ses lieux, ses alertes et ses rapports." />
+        <Row title="Supprimer un enfant ou votre compte" detail="Efface aussitôt ses positions, ses lieux, ses alertes et ses rapports." />
       </Group>
     </Screen>
   );
@@ -147,10 +150,10 @@ export function DeleteAccount() {
     <Screen title="Supprimer mon compte">
       {owned.length ? (
         <Notice tone="danger" icon="warning" title={`${owned.join(', ')} : tout sera effacé pour toute la famille`}>
-          Positions, lieux, alertes et rapports : effacés tout de suite et pour toujours. Pour éviter cela, invitez un proche s’il n’y en a pas encore, puis confiez-lui la responsabilité dans « Famille et proches ».
+          Positions, lieux, alertes et rapports : effacés tout de suite et pour toujours. Pour éviter cela, invitez un proche s’il n’y en a pas encore, puis confiez-lui la responsabilité dans « Famille ».
         </Notice>
       ) : <Txt>Votre compte et vos informations seront effacés.</Txt>}
-      <Field label="Votre mot de passe" value={password} onChangeText={setPassword} secret autoComplete="current-password" />
+      <Field label="Mot de passe" accessibilityLabel="Votre mot de passe" value={password} onChangeText={setPassword} secret autoComplete="current-password" />
       {error ? <Notice tone="danger" icon="alert-circle" title={error} /> : null}
       <Button label="Supprimer mon compte" kind="danger" busy={busy} disabled={!password} onPress={() => void remove()} />
     </Screen>

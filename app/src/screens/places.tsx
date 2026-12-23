@@ -6,20 +6,21 @@ import { api, errorText } from '../api/client';
 import { useChild, useNow, useRefresh, useSession, useZones } from '../api/store';
 import { Point, Zone, ZoneKind } from '../api/types';
 import { countryOf } from '../lib/countries';
-import { myPosition, searchAddress } from '../lib/geo';
+import { canLocate, myPosition, searchAddress } from '../lib/geo';
 import { freshness } from '../lib/status';
 import { SafeMap } from '../map';
 import { MapHandle, MapMarker, PLACE_COLOR } from '../map/types';
 import { useNav, useParams } from '../nav/types';
-import { BackButton, Button, Choice, Field, Group, Loading, Notice, Row, Screen, ToggleRow, Txt, useAction, useColors, useConfirm, useLayout } from '../ui';
+import { BackButton, BarButton, Choice, Field, Group, Loading, NavBar, Notice, Row, Screen, ToggleRow, Txt, useAction, useColors, useConfirm, useLayout } from '../ui';
 
-const KINDS: { value: ZoneKind; label: string; name: string; icon: string }[] = [
-  { value: 'home', label: 'Maison', name: 'Maison', icon: 'home-outline' },
-  { value: 'school', label: 'École', name: 'École', icon: 'school-outline' },
-  { value: 'family', label: 'Grands-parents', name: 'Grands-parents', icon: 'heart-outline' },
-  { value: 'other', label: 'Autre', name: '', icon: 'location-outline' },
+const KINDS: { value: ZoneKind; label: string; name: string }[] = [
+  { value: 'home', label: 'Maison', name: 'Maison' },
+  { value: 'school', label: 'École', name: 'École' },
+  { value: 'family', label: 'Famille', name: 'Grands-parents' },
+  { value: 'other', label: 'Autre', name: '' },
 ];
-const SIZES = [{ value: 100, label: 'Petit (100 m)' }, { value: 150, label: 'Moyen (150 m)' }, { value: 300, label: 'Grand (300 m)' }, { value: 1000, label: 'Quartier (1 km)' }];
+const sizeText = (m: number) => (m < 1000 ? `${m} m` : `${m / 1000} km`.replace('.', ','));
+const SIZES = [100, 150, 300, 1000].map((value) => ({ value, label: sizeText(value) }));
 
 const alertsOf = (z: Zone) =>
   !z.active ? 'En pause : aucune alerte'
@@ -40,13 +41,13 @@ export function Places() {
       {list.length ? (
         <Group>
           {list.map((z) => (
-            <Row key={z.id} icon={KINDS.find((k) => k.value === z.kind)?.icon} tone="ok" title={z.name}
+            <Row key={z.id} title={z.name}
               detail={alertsOf(z)}
               onPress={primary ? () => nav.navigate('Place', { childId, zoneId: z.id }) : undefined} />
           ))}
         </Group>
       ) : zones.data ? <Notice icon="home-outline" title="Aucun lieu pour le moment">Commencez par la maison ou l’école.</Notice> : null}
-      {primary ? <Button label="Ajouter un lieu" icon="add" onPress={() => nav.navigate('Place', { childId })} />
+      {primary ? <Group><Row action title="Ajouter un lieu" onPress={() => nav.navigate('Place', { childId })} /></Group>
         : <Txt v="small">Seul le responsable de l’enfant peut changer les lieux.</Txt>}
     </Screen>
   );
@@ -97,7 +98,7 @@ function PlaceEditor({ zone }: { zone?: Zone }) {
     const p = await myPosition();
     setFinding(undefined);
     if (p) put(p);
-    else setHelp('Votre position n’est pas disponible. Autorisez la localisation, ou touchez la carte.');
+    else setHelp(canLocate ? 'Votre position n’est pas disponible. Autorisez la localisation, ou touchez la carte.' : 'Cette adresse d’essai ne donne pas accès à votre position. Touchez la carte, ou écrivez l’adresse.');
   };
   const search = async () => {
     if (!address.trim()) return;
@@ -145,63 +146,51 @@ function PlaceEditor({ zone }: { zone?: Zone }) {
     ...(point ? [{ id: 'z', point, letter: '', label: name || 'Lieu', color: PLACE_COLOR, look: 'me' as const }] : []),
     ...(child.position ? [{ id: 'c', point: child.position, letter: child.name.slice(0, 1), label: child.name, color: child.color, look: 'old' as const }] : []),
   ], [point, name, child.position, child.name, child.color]);
-  const sizes = SIZES.some((s) => s.value === radiusM) ? SIZES : [...SIZES, { value: radiusM, label: `${radiusM} m` }];
+  const sizes = SIZES.some((s) => s.value === radiusM) ? SIZES : [...SIZES, { value: radiusM, label: sizeText(radiusM) }];
 
+  const later = () => nav.reset({ index: 0, routes: [{ name: 'Main' }] });
+  const title = zone ? zone.name : 'Lieu sûr';
   const mapPart = (
-    <View style={wide ? { flex: 1 } : { height: '32%' }}>
+    <View style={wide ? { flex: 1 } : { height: '34%' }}>
       <SafeMap ref={map} style={{ flex: 1 }} center={point ?? child.position ?? countryOf(user?.country).center} zoom={point || child.position ? zoomFor(radiusM) : 12}
         circles={circles} markers={markers} onPress={(p) => { setPoint(p); setHelp(undefined); }}
         onMarkerPress={(id) => { if (id === 'c' && child.position) { setPoint({ lat: child.position.lat, lng: child.position.lng }); setHelp(undefined); } }} />
-      <View style={{ position: 'absolute', top: insets.top + 10, left: 12 }}><BackButton raised /></View>
     </View>
   );
   const form = (
-    <View style={wide ? { width: 420 } : { flex: 1 }}>
-    <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, paddingTop: wide ? insets.top + 24 : 20, paddingBottom: 24, gap: 18 }}>
-      <View style={{ gap: 4 }}>
-        <Txt v="title">{zone ? zone.name : 'Ajouter un lieu sûr'}</Txt>
-        {first ? <Txt color={c.text2}>Étape 3 sur 3</Txt> : null}
-      </View>
-      <View style={{ gap: 8 }}>
-        <Txt v="headline">Quel lieu ?</Txt>
+    <ScrollView style={wide ? { width: 380, flexGrow: 0 } : { flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 32, gap: 22 }}>
+      {save.error ? <Notice tone="danger" icon="alert-circle" title={save.error} /> : null}
+      <Group title={first ? 'Étape 3 sur 3 : où est la maison ?' : 'Où est ce lieu ?'} footer={help ?? (point ? 'Lieu placé sur la carte. Touchez la carte pour le déplacer.' : 'Ou touchez la carte à l’endroit du lieu.')}>
+        <Row action title={finding === 'me' ? 'Recherche…' : 'Je suis dans ce lieu'} onPress={() => void useMine()} />
+        {child.position && freshness(child, now) === 'recent' ? <Row action title={`${child.name} est dans ce lieu`} onPress={() => put(child.position!)} /> : null}
+        <Field label="Adresse" accessibilityLabel="Chercher une adresse" value={address} onChangeText={setAddress} placeholder="Rue ou quartier, ville" returnKeyType="search" onSubmitEditing={() => void search()} />
+        {address.trim() ? <Row action title={finding === 'address' ? 'Recherche…' : 'Chercher cette adresse'} onPress={() => void search()} /> : null}
+      </Group>
+      <View style={{ gap: 12 }}>
         <Choice label="Quel lieu ?" options={KINDS} value={kind} onChange={(k) => {
           if (KINDS.some((x) => x.name === name) || !name) setName(KINDS.find((x) => x.value === k)!.name);
           setKind(k);
         }} />
+        <Group><Field label="Nom" accessibilityLabel="Nom du lieu" value={name} onChangeText={setName} maxLength={40} selectTextOnFocus placeholder="Chez Mamie" /></Group>
       </View>
-      <View style={{ gap: 10 }}>
-        <Txt v="headline">Où est ce lieu ?</Txt>
-        {point ? <Notice tone="ok" icon="checkmark-circle" title="Lieu placé sur la carte">Touchez la carte pour le déplacer.</Notice> : <Txt>Touchez la carte à l’endroit du lieu, ou :</Txt>}
-        <Button label="Je suis dans ce lieu" icon="locate" kind="secondary" busy={finding === 'me'} onPress={() => void useMine()} />
-        {child.position && freshness(child, now) === 'recent' ? <Button label={`${child.name} est dans ce lieu`} icon="person" kind="secondary" onPress={() => put(child.position!)} /> : null}
-        <Field label="Chercher une adresse" value={address} onChangeText={setAddress} placeholder="Rue ou quartier, ville" returnKeyType="search" onSubmitEditing={() => void search()} />
-        <Button label="Chercher" icon="search" kind="secondary" busy={finding === 'address'} disabled={!address.trim()} onPress={() => void search()} />
-        {help ? <Notice tone="warn" icon="information-circle" title={help} /> : null}
-      </View>
-      <Field label="Nom du lieu" value={name} onChangeText={setName} maxLength={40} selectTextOnFocus placeholder="Par exemple : Chez Mamie" />
-      <View style={{ gap: 8 }}>
-        <Txt v="headline">Taille du lieu</Txt>
-        <Txt v="small">C’est le cercle vert sur la carte. Trop petit, il peut donner de fausses alertes.</Txt>
+      <View style={{ gap: 7 }}>
+        <Txt v="small" style={{ paddingHorizontal: 16, fontWeight: '600' }}>Distance avant alerte</Txt>
         <Choice label="Taille du lieu" options={sizes} value={radiusM} onChange={(r) => { setRadius(r); if (point) map.current?.focus(point, zoomFor(r)); }} />
+        <Txt v="small" style={{ paddingHorizontal: 16 }}>C’est le cercle vert. Trop petit, il peut donner de fausses alertes.</Txt>
       </View>
-      <Group>
-        <ToggleRow title={`Me prévenir quand ${child.name} part`} value={notifyExit} onChange={setExit} />
-        <ToggleRow title={`Me prévenir quand ${child.name} arrive`} value={notifyEntry} onChange={setEntry} />
-        {zone ? <ToggleRow title="Lieu actif" detail="Éteignez-le pour faire une pause, pendant les vacances par exemple." value={active} onChange={setActive} /> : null}
+      <Group title="Me prévenir" footer={zone ? 'Éteignez « Lieu actif » pour faire une pause, pendant les vacances par exemple.' : undefined}>
+        <ToggleRow title={`Quand ${child.name} part`} value={notifyExit} onChange={setExit} />
+        <ToggleRow title={`Quand ${child.name} arrive`} value={notifyEntry} onChange={setEntry} />
+        {zone ? <ToggleRow title="Lieu actif" value={active} onChange={setActive} /> : null}
       </Group>
-      {zone ? <Group><Row icon="trash-outline" danger title="Supprimer ce lieu" onPress={() => void remove()} /></Group> : null}
+      {zone ? <Group><Row danger title="Supprimer ce lieu" onPress={() => void remove()} /></Group> : null}
     </ScrollView>
-    <View style={{ padding: 16, paddingBottom: insets.bottom + 12, gap: 8, borderTopWidth: 1, borderTopColor: c.line, backgroundColor: c.surface }}>
-      {save.error ? <Notice tone="danger" icon="alert-circle" title={save.error} /> : null}
-      {!point ? <Txt v="small" center>Placez d’abord le lieu sur la carte.</Txt> : null}
-      <Button label="Enregistrer" busy={save.busy} disabled={!point || !name.trim()} onPress={() => void submit()} />
-      {first ? <Button label="Plus tard" kind="plain" onPress={() => nav.reset({ index: 0, routes: [{ name: 'Main' }] })} /> : null}
-    </View>
-    </View>
   );
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, flexDirection: wide ? 'row' : 'column', backgroundColor: c.bg }}>
-      {wide ? <>{form}{mapPart}</> : <>{mapPart}{form}</>}
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: c.bg }}>
+      <NavBar title={title} leading={first ? <BarButton label="Plus tard" onPress={later} /> : <BackButton />}
+        action={{ label: 'Enregistrer', strong: true, busy: save.busy, disabled: !point || !name.trim(), onPress: () => void submit() }} />
+      <View style={{ flex: 1, flexDirection: wide ? 'row' : 'column' }}>{wide ? <>{form}{mapPart}</> : <>{mapPart}{form}</>}</View>
     </KeyboardAvoidingView>
   );
 }

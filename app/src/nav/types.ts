@@ -8,7 +8,6 @@ export type Routes = {
   Forgot: undefined;
   Main: { screen: 'Map' | 'Alerts' | 'Settings' } | undefined;
   AddChild: undefined;
-  Child: OfChild;
   Chip: OfChild & { first?: boolean };
   Places: OfChild;
   Place: OfChild & { zoneId?: string; first?: boolean };

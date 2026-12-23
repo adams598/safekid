@@ -3,29 +3,52 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Platform, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { errorText } from '../api/client';
-import { useChildren, useMembers, useNow, useOpenAlerts, useRefresh, useSession, useZones } from '../api/store';
-import { Child, Point } from '../api/types';
+import { useChildren, useNow, useOpenAlerts, useRefresh, useSession, useZones } from '../api/store';
+import { Alert, Child, Point } from '../api/types';
 import { countryOf } from '../lib/countries';
-import { addressOf } from '../lib/geo';
+import { selectChild, useSelectedChild } from '../lib/selection';
 import { clock, describe, describeAlert, freshness, isUrgent } from '../lib/status';
 import { SafeMap } from '../map';
 import { MapHandle, MapMarker } from '../map/types';
 import { useNav } from '../nav/types';
-import { Avatar, Button, Icon, Loading, Notice, toneColors, Txt, ui, useColors, useLayout } from '../ui';
+import { Avatar, Button, Group, Icon, Loading, Notice, Row, Screen, toneColor, Txt, ui, useColors, useLayout } from '../ui';
+import { Detent, Sheet } from '../ui/sheet';
+import { ChildDetail } from './child';
+
+export function ChildRow({ child, alerts, now, onPress, active, compact }: { child: Child; alerts: Alert[]; now: number; onPress: () => void; active?: boolean; compact?: boolean }) {
+  const c = useColors();
+  const st = describe(child, alerts, now);
+  return (
+    <Pressable accessibilityRole="button" accessibilityState={{ selected: active }} onPress={onPress}
+      style={(s) => [ui.row, { borderRadius: 12 }, (s.pressed || active) && { backgroundColor: c.fill }]}>
+      <Avatar name={child.name} color={child.color} />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Txt v="headline">{child.name}</Txt>
+        <Txt v="small" color={toneColor(c, st.tone)}>{st.title}</Txt>
+        {st.detail && !compact ? <Txt v="small">{st.detail}</Txt> : null}
+      </View>
+    </Pressable>
+  );
+}
 
 export function Home() {
   const c = useColors();
   const nav = useNav();
   const insets = useSafeAreaInsets();
-  const wide = useLayout() !== 'phone';
+  const layout = useLayout();
+  const phone = layout === 'phone';
   const { user, live } = useSession();
   const { data: children, failureReason, isError } = useChildren();
   const alerts = useOpenAlerts();
   const now = useNow();
   const refresh = useRefresh();
   const map = useRef<MapHandle>(null);
-  const [picked, setPicked] = useState<string>();
-  const selected = children?.find((x) => x.id === picked) ?? children?.[0];
+  const [height, setHeight] = useState(0);
+  const [detent, setDetent] = useState<Detent>('medium');
+  const picked = useSelectedChild();
+  const only = children?.length === 1 ? children[0] : undefined;
+  const selected = children?.find((x) => x.id === picked) ?? only ?? (layout === 'desktop' ? children?.[0] : undefined);
+  const shown = selected ?? children?.find((x) => x.position);
 
   const markers = useMemo<MapMarker[]>(() => (children ?? []).filter((x) => x.position).map((x) => {
     const st = describe(x, alerts, now);
@@ -35,34 +58,23 @@ export function Home() {
       label: `${x.name}. ${st.title}. ${st.detail}`, look: st.tone === 'danger' ? 'alert' : f === 'recent' ? 'normal' : 'old',
     };
   }), [children, alerts, now]);
-
-  const zones = useZones(selected?.id ?? '', Boolean(selected)).data;
+  const zones = useZones(shown?.id ?? '', Boolean(shown)).data;
   const circles = useMemo(() => (zones ?? []).filter((z) => z.active).map((z) => ({ id: z.id, center: { lat: z.lat, lng: z.lng }, radiusM: z.radiusM, name: z.name })), [zones]);
+
   const last = useRef<{ id: string; point: Point }>(undefined);
   useEffect(() => {
-    if (!selected?.position) return;
-    const { id, position } = selected;
+    if (!shown?.position) return;
+    const { id, position } = shown;
     if (last.current?.id === id) map.current?.follow(last.current.point, position);
+    else map.current?.focus(position);
     last.current = { id, point: position };
-  }, [selected?.id, selected?.position?.at]);
-
-  const select = (id: string) => {
-    setPicked(id);
-    const p = children?.find((x) => x.id === id)?.position;
-    if (p) map.current?.focus(p);
-  };
-  const hadPosition = useRef(false);
-  useEffect(() => {
-    if (!selected?.position || hadPosition.current) return;
-    hadPosition.current = true;
-    map.current?.focus(selected.position);
-  }, [selected?.position]);
-
+  }, [shown?.id, shown?.position?.at]);
   const here = useRef<Point>(undefined);
-  here.current = selected?.position ?? undefined;
+  here.current = shown?.position ?? undefined;
+  const center = () => here.current && map.current?.focus(here.current);
   // The child may have moved while another page covered the map.
   useFocusEffect(useCallback(() => {
-    const t = setTimeout(() => here.current && map.current?.focus(here.current), 100);
+    const t = setTimeout(center, 100);
     return () => clearTimeout(t);
   }, []));
 
@@ -73,109 +85,79 @@ export function Home() {
       </View>
     );
   }
-  if (!children.length) return <FirstSteps name={user?.fullName ?? ''} />;
+  if (!children.length) return <FirstSteps />;
 
   const urgent = alerts.filter(isUrgent);
-  const panel = (
-    <ScrollView style={wide ? { width: 370, flexGrow: 0, backgroundColor: c.bg } : { maxHeight: '56%', flexGrow: 0, backgroundColor: c.bg }}
-      contentContainerStyle={{ padding: 16, gap: 12, paddingTop: wide ? insets.top + 20 : 16, paddingBottom: 24 }}>
-      {isError ? <Notice tone="warn" icon="cloud-offline-outline" title="Pas de connexion">Vous voyez les dernières informations reçues.</Notice> : null}
-      {urgent.map((a) => {
-        const d = describeAlert(a);
-        return (
-          <Notice key={a.id} tone={d.tone} icon={d.icon} title={d.title} action={{ label: 'Ouvrir l’alerte', onPress: () => nav.navigate('Alert', { alertId: a.id }) }}>
-            {`À ${clock(a.occurredAt)}`}
-          </Notice>
-        );
-      })}
-      {children.map((x) => <ChildCard key={x.id} child={x} now={now} open={x.id === selected?.id} onPress={() => select(x.id)} />)}
-      {Platform.OS === 'web' ? <Txt v="small">Gardez cette page ouverte : fermée, elle ne peut pas vous prévenir.</Txt> : null}
-      <Button label="Ajouter un enfant" icon="add" kind="plain" onPress={() => nav.navigate('AddChild')} />
-    </ScrollView>
+  const banners = (
+    <>
+      {isError ? <Notice tone="warn" icon="cloud-offline-outline" title="Pas de connexion">Dernières informations reçues.</Notice> : null}
+      {urgent.length ? (
+        <Group>
+          {urgent.map((a) => {
+            const d = describeAlert(a);
+            return <Row key={a.id} icon={d.icon} tone={d.tone} title={d.title} detail={`${clock(a.occurredAt)}. Ouvrir l’alerte`} onPress={() => nav.navigate('Alert', { alertId: a.id })} />;
+          })}
+        </Group>
+      ) : null}
+    </>
   );
-  const mapView = (
-    <View style={{ flex: 1, minHeight: 200 }}>
-      <SafeMap ref={map} style={{ flex: 1 }} center={selected?.position ?? countryOf(user?.country).center} zoom={selected?.position ? 16 : 11}
-        markers={markers} circles={circles} onMarkerPress={select} />
-      {selected?.position ? (
-        <View style={{ position: 'absolute', top: insets.top + 12, right: 12 }}>
-          <Pressable accessibilityRole="button" onPress={() => select(selected.id)}
-            style={({ pressed }) => [ui.shadow, { minHeight: 48, borderRadius: 24, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: c.surface, opacity: pressed ? 0.7 : 1 }]}>
-            <Icon name="locate" size={22} color={c.accent} />
-            <Txt v="headline" color={c.accent}>Voir {selected.name}</Txt>
-          </Pressable>
-        </View>
+  const header = selected ? (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingBottom: 10 }}>
+      <Avatar name={selected.name} color={selected.color} size={48} />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Txt v="title">{selected.name}</Txt>
+        <Txt v="small" color={toneColor(c, describe(selected, alerts, now).tone)} style={{ fontWeight: '600' }}>{describe(selected, alerts, now).title}</Txt>
+      </View>
+      {children.length > 1 && layout !== 'desktop' ? (
+        <Pressable accessibilityRole="button" accessibilityLabel="Tous les enfants" onPress={() => selectChild(null)} hitSlop={8}
+          style={(s) => [{ width: 32, height: 32, borderRadius: 16, backgroundColor: c.fill, alignItems: 'center', justifyContent: 'center' }, s.pressed && { opacity: 0.5 }]}>
+          <Icon name="close" size={20} />
+        </Pressable>
+      ) : null}
+    </View>
+  ) : <Txt v="title" style={{ paddingHorizontal: 16, paddingBottom: 6 }}>Enfants</Txt>;
+  const body = selected ? <>{banners}<ChildDetail child={selected} /></> : (
+    <>
+      {banners}
+      <Group>{children.map((x) => <ChildRow key={x.id} child={x} alerts={alerts} now={now} onPress={() => selectChild(x.id)} />)}</Group>
+      <Group><Row action title="Ajouter un enfant" onPress={() => nav.navigate('AddChild')} /></Group>
+    </>
+  );
+  const note = Platform.OS === 'web' ? <Txt v="small" center>Gardez cette page ouverte pour recevoir les alertes.</Txt> : null;
+
+  return (
+    <View style={{ flex: 1, backgroundColor: c.bg }} onLayout={(e) => setHeight(e.nativeEvent.layout.height)}>
+      <SafeMap ref={map} style={phone ? { position: 'absolute', top: 0, left: 0, right: 0, height: Math.max(220, (detent === 'small' ? height - 116 : Math.floor(height * 0.48)) + 24) } : layout === 'tablet' ? { flex: 1, marginLeft: 344 } : { flex: 1 }}
+        center={shown?.position ?? countryOf(user?.country).center} zoom={shown?.position ? 16 : 11} markers={markers} circles={circles} inset={phone ? 26 : 0}
+        onMarkerPress={(id) => { selectChild(id); if (detent === 'small') setDetent('medium'); }} />
+      {shown?.position ? (
+        <Pressable accessibilityRole="button" accessibilityLabel={`Voir ${shown.name} sur la carte`} onPress={center}
+          style={(s) => [ui.shadow, { position: 'absolute', top: insets.top + 12, right: 12, height: 44, borderRadius: 22, paddingHorizontal: 15, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: c.raised }, s.pressed && { opacity: 0.6 }]}>
+          <Icon name="locate" size={20} color={c.accent} />
+          <Txt color={c.accent}>{shown.name}</Txt>
+        </Pressable>
       ) : null}
       {!live && !isError ? (
-        <View style={[ui.shadow, { position: 'absolute', top: insets.top + 14, left: 12, backgroundColor: c.surface, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 8 }]}>
-          <Txt v="small">Connexion en cours…</Txt>
+        <View style={[ui.shadow, { position: 'absolute', top: insets.top + 16, alignSelf: 'center', backgroundColor: c.raised, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 7 }]}>
+          <Txt v="small">Connexion…</Txt>
         </View>
       ) : null}
-    </View>
-  );
-  return <View style={{ flex: 1, flexDirection: wide ? 'row' : 'column', backgroundColor: c.bg }}>{wide ? <>{panel}{mapView}</> : <>{mapView}{panel}</>}</View>;
-}
-
-function ChildCard({ child, now, open, onPress }: { child: Child; now: number; open: boolean; onPress: () => void }) {
-  const c = useColors();
-  const nav = useNav();
-  const alerts = useOpenAlerts();
-  const st = describe(child, alerts, now);
-  const tone = toneColors(c, st.tone);
-  const [address, setAddress] = useState<string | null>(null);
-  const lat = child.position?.lat.toFixed(3);
-  const lng = child.position?.lng.toFixed(3);
-  useEffect(() => {
-    if (!open || !lat || !lng) return;
-    let current = true;
-    void addressOf({ lat: Number(lat), lng: Number(lng) }).then((a) => current && setAddress(a));
-    return () => void (current = false);
-  }, [open, lat, lng]);
-  const family = useMembers(child.id, open && child.role === 'primary' && child.zoneCount > 0).data;
-  const alone = family?.members.length === 1 && !family.invitations.length;
-  const battery = child.device?.battery;
-  const primary = child.role === 'primary';
-  return (
-    <View style={{ backgroundColor: c.surface, borderRadius: 18, borderWidth: 2, borderColor: open ? c.accent : 'transparent' }}>
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={onPress} style={{ flexDirection: 'row', gap: 14, padding: 14, alignItems: 'center' }}>
-        <Avatar name={child.name} color={child.color} />
-        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-          <Txt v="title">{child.name}</Txt>
-          <View style={{ flexDirection: 'row', gap: 6 }}>
-            <Icon name={st.icon} size={20} color={tone.fg} />
-            <Txt v="headline" color={tone.fg} style={{ flex: 1 }}>{st.title}</Txt>
-          </View>
-          {st.detail ? <Txt v="small">{st.detail}</Txt> : null}
-          {open && address ? <Txt v="small">Près de {address}</Txt> : null}
-          {battery !== null && battery !== undefined ? <Txt v="small" color={battery <= 20 ? c.warn : undefined}>Batterie de la puce : {battery} %{battery <= 20 ? ', à recharger' : ''}</Txt> : null}
+      {phone ? (height ? <Sheet available={height} detent={detent} onDetent={setDetent} header={header}>{body}{note}</Sheet> : null) : (
+        <View style={[ui.shadow, { position: 'absolute', backgroundColor: c.bg, overflow: 'hidden' }, layout === 'tablet' ? { top: 0, bottom: 0, left: 0, width: 344 } : { top: 14, left: 14, width: 330, maxHeight: height ? height - 28 : undefined, borderRadius: 22 }]}>
+          <View style={{ paddingTop: 16 }}>{header}</View>
+          <ScrollView contentContainerStyle={{ padding: 14, paddingTop: 6, gap: 18 }}>{body}{note}</ScrollView>
         </View>
-      </Pressable>
-      {open ? (
-        <View style={{ padding: 14, paddingTop: 0, gap: 8 }}>
-          {!child.device && primary ? <Button label="Ajouter sa puce" icon="radio-outline" onPress={() => nav.navigate('Chip', { childId: child.id })} /> : null}
-          {child.device && !child.zoneCount && primary ? <Button label="Ajouter un lieu sûr" icon="home-outline" onPress={() => nav.navigate('Place', { childId: child.id })} /> : null}
-          {child.position ? <Button label={`Rejoindre ${child.name}`} icon="navigate" kind={child.zoneCount || !primary ? 'primary' : 'secondary'} onPress={() => nav.navigate('Guide', { childId: child.id })} /> : null}
-          {alone ? <Button label="Inviter un proche" icon="person-add" kind="secondary" onPress={() => nav.navigate('Family', { childId: child.id })} /> : null}
-          <Button label="Lieux, famille et rapports" kind="secondary" onPress={() => nav.navigate('Child', { childId: child.id })} />
-        </View>
-      ) : null}
+      )}
     </View>
   );
 }
 
-function FirstSteps({ name }: { name: string }) {
-  const c = useColors();
+function FirstSteps() {
   const nav = useNav();
   return (
-    <ScrollView style={{ backgroundColor: c.bg }} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', alignItems: 'center', padding: 24 }}>
-      <View style={{ width: '100%', maxWidth: 440, gap: 20 }}>
-        <Txt v="large">Bonjour {name}</Txt>
-        <Txt color={c.text2}>Que voulez-vous faire ?</Txt>
-        <Button label="Ajouter mon enfant" icon="person-add" onPress={() => nav.navigate('AddChild')} />
-        <Txt v="small" center>Le code est sur la boîte de la puce.</Txt>
-        <Button label="J’ai reçu un code" icon="mail-open-outline" kind="secondary" onPress={() => nav.navigate('Join')} />
-        <Txt v="small" center>Un parent vous a invité à suivre son enfant.</Txt>
-      </View>
-    </ScrollView>
+    <Screen back={false} title="Ajoutez votre enfant" intro="Prenez la puce et sa boîte. Il y a trois étapes : son prénom, la puce, puis la maison."
+      footer={<><Button label="Commencer" onPress={() => nav.navigate('AddChild')} /><Button label="J’ai reçu un code d’un parent" kind="plain" onPress={() => nav.navigate('Join')} /></>}>
+      {null}
+    </Screen>
   );
 }

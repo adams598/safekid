@@ -1,4 +1,5 @@
 import 'leaflet/dist/leaflet.css';
+import './map.css';
 import L from 'leaflet';
 import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { View } from 'react-native';
@@ -65,10 +66,10 @@ export const LeafletMap = forwardRef<MapHandle, MapProps>(function LeafletMap(p,
   }));
   return (
     <View style={p.style}>
-      <div ref={holder} style={{ position: 'absolute', inset: 0, zIndex: 0 }} />
+      <div ref={holder} style={{ position: 'absolute', inset: 0, zIndex: 0, ['--map-inset' as string]: `${p.inset ?? 0}px` }} className={c.dark ? 'safekid-map safekid-dark' : 'safekid-map'} />
       {missing ? (
-        <View pointerEvents="none" style={{ position: 'absolute', bottom: 30, left: 10, right: 60, alignItems: 'flex-start' }}>
-          <View style={{ backgroundColor: c.surface, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 6 }}>
+        <View pointerEvents="none" style={{ position: 'absolute', bottom: 30 + (p.inset ?? 0), left: 10, right: 60, alignItems: 'flex-start' }}>
+          <View style={{ backgroundColor: c.raised, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 6 }}>
             <Txt v="small">Le dessin des rues ne charge pas.</Txt>
           </View>
         </View>

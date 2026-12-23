@@ -4,13 +4,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, ApiError, errorText } from '../api/client';
 import { useChild, useNow } from '../api/store';
 import { Point, Route } from '../api/types';
-import { metersBetween, myPosition } from '../lib/geo';
+import { canLocate, metersBetween, myPosition } from '../lib/geo';
 import { decodePolyline } from '../lib/polyline';
 import { ago, distanceText, durationText, freshness } from '../lib/status';
 import { SafeMap } from '../map';
 import { MapHandle, MapMarker } from '../map/types';
 import { useParams } from '../nav/types';
-import { BackButton, Button, Choice, Group, Loading, Notice, Row, Screen, Txt, useColors, useLayout } from '../ui';
+import { BackButton, Button, Choice, Group, Loading, NavBar, Notice, Row, Screen, Txt, useColors, useLayout } from '../ui';
 
 const STEP_ICON: Record<string, string> = { LEFT: 'arrow-back', RIGHT: 'arrow-forward' };
 const stepIcon = (m: string) => Object.entries(STEP_ICON).find(([k]) => m.includes(k))?.[1] ?? 'arrow-up';
@@ -74,32 +74,35 @@ export function Guide() {
   const mapPart = (
     <View style={{ flex: 1, minHeight: 180 }}>
       <SafeMap ref={map} style={{ flex: 1 }} center={position} zoom={16} markers={markers} route={line} />
-      <View style={{ position: 'absolute', top: insets.top + 10, left: 12 }}><BackButton raised /></View>
     </View>
   );
   const panel = (
-    <ScrollView style={wide ? { width: 400, flexGrow: 0 } : { flexGrow: 0, maxHeight: '58%' }} contentContainerStyle={{ padding: 16, paddingTop: wide ? insets.top + 24 : 16, paddingBottom: insets.bottom + 24, gap: 14 }}>
-      <Txt v="title">Rejoindre {child.name}</Txt>
+    <ScrollView style={wide ? { width: 360, flexGrow: 0 } : { flexGrow: 0, maxHeight: '58%' }} contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 24, gap: 14 }}>
       {old ? <Notice tone="warn" icon="time" title={`Position reçue ${ago(position.at, now)}`}>{`${child.name} a pu bouger depuis.`}</Notice>
         : <Txt v="small">Position reçue {ago(position.at, now)}</Txt>}
       <Choice label="Comment y allez-vous ?" options={[{ value: 'walk', label: 'À pied' }, { value: 'drive', label: 'En voiture' }]} value={mode} onChange={(m) => { lastMode = m; setMode(m); }} />
       {me === undefined ? <Txt v="small">Recherche de votre position…</Txt> : null}
       {me === null ? (
         <Notice tone="warn" icon="locate" title="Nous ne savons pas où vous êtes" action={{ label: 'Réessayer', onPress: locate }}>
-          Autorisez la localisation pour voir le chemin. Le bouton ci-dessous marche quand même.
+          {canLocate ? 'Autorisez la localisation pour voir le chemin. Le bouton ci-dessous marche quand même.' : 'Cette adresse d’essai n’y donne pas accès. Le bouton ci-dessous marche quand même.'}
         </Notice>
       ) : null}
       {route ? <Txt v="large">{durationText(route.durationS)} <Txt color={c.text2}>({distanceText(route.distanceM)})</Txt></Txt> : null}
       {me && !route && problem !== undefined ? <Txt v="headline">À environ {distanceText(metersBetween(me, position))} de vous, en ligne droite</Txt> : null}
       {me ? <Txt v="small">Le point bleu, c’est vous.</Txt> : null}
       {problem ? <Notice tone="warn" icon="alert-circle" title={problem} /> : null}
-      <Button label="Me guider avec Google Maps" icon="navigate" onPress={openMaps} />
+      <Button label="Ouvrir dans Google Maps" icon="navigate" onPress={openMaps} />
       {route?.steps.length ? (
         <Group title="Le chemin">
-          {route.steps.filter((s) => s.text).map((s, i) => <Row key={i} icon={stepIcon(s.maneuver)} title={s.text} detail={distanceText(s.distanceM)} />)}
+          {route.steps.filter((s) => s.text).map((s, i) => <Row key={i} icon={stepIcon(s.maneuver)} tone="unknown" title={s.text} detail={distanceText(s.distanceM)} />)}
         </Group>
       ) : null}
     </ScrollView>
   );
-  return <View style={{ flex: 1, flexDirection: wide ? 'row' : 'column', backgroundColor: c.bg }}>{wide ? <>{panel}{mapPart}</> : <>{mapPart}{panel}</>}</View>;
+  return (
+    <View style={{ flex: 1, backgroundColor: c.bg }}>
+      <NavBar title={`Rejoindre ${child.name}`} leading={<BackButton />} />
+      <View style={{ flex: 1, flexDirection: wide ? 'row' : 'column' }}>{wide ? <>{panel}{mapPart}</> : <>{mapPart}{panel}</>}</View>
+    </View>
+  );
 }

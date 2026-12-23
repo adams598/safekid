@@ -1,7 +1,11 @@
 import * as Location from 'expo-location';
+import { Platform } from 'react-native';
 import { Point } from '../api/types';
 
 export { metersBetween } from './distance';
+
+/** Browsers give a position only to https pages and to the computer running the server. */
+export const canLocate = Platform.OS !== 'web' || window.isSecureContext;
 
 export async function myPosition(): Promise<Point | null> {
   try {

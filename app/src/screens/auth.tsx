@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
-import { FlatList, Modal, Pressable, ScrollView, View } from 'react-native';
+import { FlatList, Modal, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, errorText } from '../api/client';
 import { useSession, withDevice } from '../api/store';
 import { User } from '../api/types';
 import { COUNTRIES, Country, internationalPhone } from '../lib/countries';
 import { useNav } from '../nav/types';
-import { Button, Field, Icon, Notice, Row, Screen, Txt, ui, useAction, useColors } from '../ui';
+import { Button, Field, Group, Icon, Notice, Row, Screen, Txt, useAction, useColors } from '../ui';
 
 type AuthReply = { token: string; user: User };
 
@@ -15,30 +15,27 @@ export function Welcome() {
   const nav = useNav();
   const insets = useSafeAreaInsets();
   const points = [
-    ['location', 'Voyez où est votre enfant', 'Grâce à la petite puce qu’il porte sur lui.'],
-    ['notifications', 'Soyez prévenu', 'Quand il quitte l’école, la maison ou un lieu que vous avez choisi.'],
-    ['navigate', 'Allez le rejoindre', 'À pied ou en voiture, avec le chemin sur la carte.'],
+    ['location-outline', 'Voir où est votre enfant', 'Grâce à la puce qu’il porte sur lui.'],
+    ['notifications-outline', 'Recevoir une alerte', 'Quand il quitte l’école, la maison ou un lieu que vous choisissez.'],
+    ['navigate-outline', 'Aller le rejoindre', 'À pied ou en voiture.'],
   ] as const;
   return (
-    <ScrollView style={{ backgroundColor: c.bg }} contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 24, paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 }}>
-      <View style={{ width: '100%', maxWidth: 440, gap: 28 }}>
-        <View style={{ gap: 12, alignItems: 'center' }}>
-          <View style={{ width: 80, height: 80, borderRadius: 22, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center' }}>
-            <Icon name="shield-checkmark" size={44} color={c.onFill} />
+    <ScrollView style={{ backgroundColor: c.surface }} contentContainerStyle={{ flexGrow: 1, alignItems: 'center', paddingHorizontal: 28, paddingTop: insets.top + 56, paddingBottom: insets.bottom + 24 }}>
+      <View style={{ flexGrow: 1, width: '100%', maxWidth: 400, justifyContent: 'space-between', gap: 40 }}>
+        <View style={{ gap: 44 }}>
+          <Txt v="large" center>Bienvenue dans SafeKid</Txt>
+          <View style={{ gap: 26 }}>
+            {points.map(([icon, title, text]) => (
+              <View key={title} style={{ flexDirection: 'row', gap: 18, alignItems: 'center' }}>
+                <Icon name={icon} size={34} color={c.accent} />
+                <View style={{ flex: 1 }}><Txt v="headline">{title}</Txt><Txt color={c.text2}>{text}</Txt></View>
+              </View>
+            ))}
           </View>
-          <Txt v="large" center>SafeKid</Txt>
         </View>
-        <View style={{ gap: 20 }}>
-          {points.map(([icon, title, text]) => (
-            <View key={title} style={{ flexDirection: 'row', gap: 16 }}>
-              <Icon name={icon} size={28} color={c.accent} />
-              <View style={{ flex: 1 }}><Txt v="headline">{title}</Txt><Txt color={c.text2}>{text}</Txt></View>
-            </View>
-          ))}
-        </View>
-        <View style={{ gap: 10 }}>
+        <View style={{ gap: 6 }}>
           <Button label="Créer mon compte" onPress={() => nav.navigate('Register')} />
-          <Button label="J’ai déjà un compte" kind="secondary" onPress={() => nav.navigate('Login')} />
+          <Button label="J’ai déjà un compte" kind="plain" onPress={() => nav.navigate('Login')} />
         </View>
       </View>
     </ScrollView>
@@ -50,15 +47,10 @@ export function CountryField({ value, onChange }: { value: Country; onChange: (c
   const insets = useSafeAreaInsets();
   const [open, setOpen] = useState(false);
   return (
-    <View style={{ gap: 6 }}>
-      <Txt v="headline">Pays</Txt>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Pays : ${value.name}. Changer`} onPress={() => setOpen(true)}
-        style={[ui.field, { backgroundColor: c.surface, borderColor: c.control, borderWidth: 1 }]}>
-        <Txt style={{ flex: 1 }}>{value.name} (+{value.dial})</Txt>
-        <Icon name="chevron-down" size={20} />
-      </Pressable>
+    <>
+      <Row title="Pays" value={`${value.name} +${value.dial}`} onPress={() => setOpen(true)} />
       <Modal visible={open} animationType="slide" onRequestClose={() => setOpen(false)}>
-        <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top + 12, alignItems: 'center' }}>
+        <View style={{ flex: 1, backgroundColor: c.surface, paddingTop: insets.top + 12, alignItems: 'center' }}>
           <View style={{ flex: 1, width: '100%', maxWidth: 560, paddingHorizontal: 16 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingBottom: 8 }}>
               <Txt v="title">Votre pays</Txt>
@@ -66,13 +58,13 @@ export function CountryField({ value, onChange }: { value: Country; onChange: (c
             </View>
             <FlatList data={COUNTRIES} keyExtractor={(x) => x.code} contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
               renderItem={({ item }) => (
-                <Row title={item.name} detail={`+${item.dial}`} right={item.code === value.code ? <Icon name="checkmark" color={c.accent} /> : <View />}
+                <Row title={item.name} value={`+${item.dial}`} checked={item.code === value.code}
                   onPress={() => { onChange(item); setOpen(false); }} />
               )} />
           </View>
         </View>
       </Modal>
-    </View>
+    </>
   );
 }
 
@@ -104,11 +96,17 @@ export function Register() {
   };
   return (
     <Screen title="Créer mon compte">
-      <Field label="Votre nom" error={tried ? wrong.name : undefined} value={fullName} onChangeText={setName} autoComplete="name" textContentType="name" />
-      <CountryField value={country} onChange={setCountry} />
-      <Field label="Votre numéro de téléphone" error={tried ? wrong.phone : undefined} value={phone} onChangeText={setPhone} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" />
-      <Field label="Choisissez un mot de passe" error={tried ? wrong.password : undefined} hint="Au moins 8 caractères. Notez-le dans un endroit sûr." value={password} onChangeText={setPassword} secret autoComplete="new-password" textContentType="newPassword" onSubmitEditing={submit} />
-      <Field label="Votre email (facultatif)" hint="Utile si vous oubliez votre mot de passe." value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" onSubmitEditing={submit} />
+      <Group>
+        <Field label="Nom" accessibilityLabel="Votre nom" error={tried ? wrong.name : undefined} value={fullName} onChangeText={setName} autoComplete="name" textContentType="name" />
+      </Group>
+      <Group footer="Votre numéro sert à vous connecter.">
+        <CountryField value={country} onChange={setCountry} />
+        <Field label="Téléphone" accessibilityLabel="Votre numéro de téléphone" error={tried ? wrong.phone : undefined} value={phone} onChangeText={setPhone} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" />
+      </Group>
+      <Group footer="L’email sert si vous oubliez votre mot de passe.">
+        <Field label="Mot de passe" accessibilityLabel="Choisissez un mot de passe" placeholder="8 caractères ou plus" error={tried ? wrong.password : undefined} value={password} onChangeText={setPassword} secret autoComplete="new-password" textContentType="newPassword" onSubmitEditing={submit} />
+        <Field label="Email" placeholder="Facultatif" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" onSubmitEditing={submit} />
+      </Group>
       {error ? <Notice tone="danger" icon="alert-circle" title={error} /> : null}
       {tried && (wrong.name || wrong.phone || wrong.password) ? <Txt v="small" center>Corrigez les cases en rouge ci-dessus.</Txt> : null}
       <Button label="Créer mon compte" busy={busy} onPress={submit} />
@@ -133,9 +131,11 @@ export function Login() {
   };
   return (
     <Screen title="Me connecter">
-      <CountryField value={country} onChange={setCountry} />
-      <Field label="Numéro de téléphone ou email" value={login} onChangeText={setLogin} autoCapitalize="none" autoComplete="username" textContentType="username" />
-      <Field label="Mot de passe" value={password} onChangeText={setPassword} secret autoComplete="current-password" textContentType="password" onSubmitEditing={submit} />
+      <Group>
+        <CountryField value={country} onChange={setCountry} />
+        <Field label="Téléphone" accessibilityLabel="Numéro de téléphone ou email" placeholder="ou email" value={login} onChangeText={setLogin} autoCapitalize="none" autoComplete="username" textContentType="username" />
+        <Field label="Mot de passe" value={password} onChangeText={setPassword} secret autoComplete="current-password" textContentType="password" onSubmitEditing={submit} />
+      </Group>
       {error ? <Notice tone="danger" icon="alert-circle" title={error} /> : null}
       <Button label="Me connecter" busy={busy} onPress={submit} />
       <Button label="Mot de passe oublié ?" kind="plain" onPress={() => nav.navigate('Forgot')} />
@@ -160,7 +160,7 @@ export function Forgot() {
   return (
     <Screen title="Mot de passe oublié" intro={step === 'email' ? 'Nous vous envoyons un code par email.' : `Si ${email} a un compte, un code vient d’être envoyé. Regardez aussi les courriers indésirables.`}>
       {step === 'email' ? (
-        <Field label="Votre email" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" />
+        <Field label="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" />
       ) : (
         <>
           <Field label="Code reçu" value={code} onChangeText={setCode} autoCapitalize="characters" autoCorrect={false} />

@@ -94,7 +94,7 @@ function SessionProvider({ children }: { children: ReactNode }) {
     let stopped = false;
     void readSecret('safekid-token').then((token) => {
       if (stopped) return;
-      socket = io(BASE_URL, { auth: { token }, transports: ['websocket'] });
+      socket = io(BASE_URL, { auth: { token }, transports: ['websocket', 'polling'], tryAllTransports: true });
       const refresh = () => void client.invalidateQueries();
       socket.on('connect', () => {
         setLive(true);

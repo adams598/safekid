@@ -5,7 +5,7 @@ import { useChild, useMembers, useRefresh, useSession } from '../api/store';
 import { Child, Invitation, Member } from '../api/types';
 import { copyText } from '../lib/copy';
 import { useNav, useParams } from '../nav/types';
-import { Button, Field, Group, Loading, Notice, Row, Screen, Txt, useAction, useColors, useConfirm } from '../ui';
+import { Button, Field, Group, Loading, Notice, Row, Screen, Txt, useAction, useConfirm } from '../ui';
 
 export function Family() {
   const { childId } = useParams<'Family'>();
@@ -15,7 +15,6 @@ export function Family() {
   const refresh = useRefresh();
   const confirm = useConfirm();
   const { busy, error, run } = useAction(errorText);
-  const c = useColors();
   const [label, setLabel] = useState<string>();
   const [made, setMade] = useState<{ id: string; code: string; label: string }>();
   const [open, setOpen] = useState<string>();
@@ -49,18 +48,15 @@ export function Family() {
   const text = made ? `${user?.fullName} vous invite à suivre ${child?.name} avec SafeKid. Installez SafeKid, créez votre compte, touchez « J’ai reçu un code », puis écrivez ce code : ${made.code} (valable 7 jours).` : '';
 
   return (
-    <Screen title="Famille et proches" intro={`Ces personnes voient la position ${child ? `de ${child.name}` : ''} et reçoivent les alertes.`}>
+    <Screen title="Famille" intro={`Ces personnes voient la position ${child ? `de ${child.name}` : ''} et reçoivent les alertes.`}>
       {made ? (
-        <View style={{ backgroundColor: c.surface, borderRadius: 18, padding: 20, gap: 14 }}>
-          <Txt v="headline" center>Code pour {made.label}</Txt>
-          <Txt v="large" center selectable style={{ letterSpacing: 2 }}>{made.code}</Txt>
-          <Txt v="small" center>Valable 7 jours, pour une seule personne. Envoyez-le uniquement à {made.label}.</Txt>
-          <Button label="Envoyer par WhatsApp" icon="logo-whatsapp" onPress={() => void Linking.openURL(`https://wa.me/?text=${encodeURIComponent(text)}`)} />
-          {Platform.OS !== 'web' ? <Button label="Envoyer autrement" icon="share-outline" kind="secondary" onPress={() => void Share.share({ message: text })} /> : null}
-          {copyText ? <Button label="Copier le message" icon="copy-outline" kind="secondary" onPress={() => void copyText!(text).then(() => setInfo('Message copié. Collez-le dans un SMS ou un email.')).catch(() => setInfo('La copie n’a pas marché. Recopiez le code à la main.'))} /> : null}
-          <Txt v="small" center>Envoyez-le maintenant : ce code ne sera plus affiché.</Txt>
-          <Button label="C’est fait" kind="plain" onPress={() => setMade(undefined)} />
-        </View>
+        <Group title={`Code pour ${made.label}`} footer={`Valable 7 jours, pour une seule personne. Envoyez-le maintenant à ${made.label} : il ne sera plus affiché.`}>
+          <View style={{ padding: 18 }}><Txt v="large" center selectable style={{ letterSpacing: 3 }}>{made.code}</Txt></View>
+          <Row action title="Envoyer par WhatsApp" onPress={() => void Linking.openURL(`https://wa.me/?text=${encodeURIComponent(text)}`)} />
+          {Platform.OS !== 'web' ? <Row action title="Envoyer autrement" onPress={() => void Share.share({ message: text })} /> : null}
+          {copyText ? <Row action title="Copier le message" onPress={() => void copyText!(text).then(() => setInfo('Message copié. Collez-le dans un SMS ou un email.')).catch(() => setInfo('La copie n’a pas marché. Recopiez le code à la main.'))} /> : null}
+          <Row action title="C’est fait" onPress={() => setMade(undefined)} />
+        </Group>
       ) : null}
       {info ? <Notice icon="information-circle" title={info} /> : null}
       {isPending ? <Loading /> : null}
@@ -70,12 +66,12 @@ export function Family() {
         const manage = primary && !m.me;
         return (
           <Group key={m.userId}>
-            <Row icon="person" title={m.me ? `${m.fullName} (vous)` : m.fullName}
+            <Row title={m.me ? `${m.fullName} (vous)` : m.fullName}
               detail={`${m.role === 'primary' ? 'Responsable' : 'Proche'}${m.receivesAlerts ? '' : ' · ne reçoit pas les alertes'}`}
               onPress={manage ? () => setOpen(open === m.userId ? undefined : m.userId) : undefined} />
-            {!m.me ? <Row icon="call" title="Appeler" detail={m.phone} onPress={() => void Linking.openURL(`tel:${m.phone}`)} /> : null}
-            {manage && open === m.userId ? <Row icon="key-outline" title="Confier la responsabilité" onPress={() => void transfer(m)} /> : null}
-            {manage && open === m.userId ? <Row icon="person-remove-outline" danger title="Retirer de la famille" onPress={() => void remove(m)} /> : null}
+            {!m.me ? <Row action title={`Appeler le ${m.phone}`} onPress={() => void Linking.openURL(`tel:${m.phone}`)} /> : null}
+            {manage && open === m.userId ? <Row action title="Confier la responsabilité" onPress={() => void transfer(m)} /> : null}
+            {manage && open === m.userId ? <Row danger title="Retirer de la famille" onPress={() => void remove(m)} /> : null}
           </Group>
         );
       })}
@@ -87,10 +83,10 @@ export function Family() {
           ))}
         </Group>
       ) : null}
-      {primary && label === undefined && !made ? <Button label="Inviter un proche" icon="person-add" onPress={() => setLabel('')} /> : null}
+      {primary && label === undefined && !made ? <Group><Row action title="Inviter un proche" onPress={() => setLabel('')} /></Group> : null}
       {label !== undefined ? (
         <View style={{ gap: 12 }}>
-          <Field label="Qui invitez-vous ?" placeholder="Par exemple : Papa, Mamie" value={label} onChangeText={setLabel} autoFocus maxLength={40} onSubmitEditing={() => void invite()} />
+          <Field label="Prénom" accessibilityLabel="Qui invitez-vous ?" placeholder="Papa, Mamie…" value={label} onChangeText={setLabel} autoFocus maxLength={40} onSubmitEditing={() => void invite()} />
           <Button label="Créer le code" busy={busy} disabled={!label.trim()} onPress={() => void invite()} />
           <Button label="Annuler" kind="plain" onPress={() => setLabel(undefined)} />
         </View>
@@ -119,7 +115,7 @@ export function Join() {
   const look = () => run(async () => setFound(await api('POST', '/invitations/preview', { code })));
   return (
     <Screen title="J’ai reçu un code" intro="Écrivez le code envoyé par le parent.">
-      <Field label="Code d’invitation" value={code} onChangeText={setCode} autoCapitalize="characters" autoCorrect={false} autoFocus onSubmitEditing={() => void look()} />
+      <Field label="Code" accessibilityLabel="Code d’invitation" value={code} onChangeText={setCode} autoCapitalize="characters" autoCorrect={false} autoFocus onSubmitEditing={() => void look()} />
       {error ? <Notice tone="danger" icon="alert-circle" title={error} /> : null}
       <Button label="Continuer" busy={busy} disabled={!code.trim()} onPress={() => void look()} />
       <Notice icon="cube-outline" title="Le code est sur la boîte de la puce ?" action={{ label: 'Ajouter mon enfant', onPress: () => nav.navigate('AddChild') }}>Ce n’est pas ici.</Notice>

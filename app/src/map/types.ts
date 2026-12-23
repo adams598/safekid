@@ -11,6 +11,8 @@ export interface MapProps {
   route?: Point[];
   onPress?: (p: Point) => void;
   onMarkerPress?: (id: string) => void;
+  /** Height hidden at the bottom by a panel; controls and credits stay above it. */
+  inset?: number;
   style?: StyleProp<ViewStyle>;
 }
 /** `follow` moves the map only if `from` was visible, so it never fights someone exploring elsewhere. */

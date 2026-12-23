@@ -89,22 +89,22 @@ export function AlertDetail() {
           {alert.resolvedBy ? `${alert.resolvedBy} a indiqué que tout va bien, à ${clock(alert.resolvedAt)}.` : `Terminée toute seule à ${clock(alert.resolvedAt)}.`}
         </Notice>
       ) : null}
-      {urgent && !alert.seen ? <Button label="J’ai vu l’alerte" icon="eye" kind="danger" busy={busy} onPress={() => void act('ack')} /> : null}
+      {urgent && !alert.seen ? <Button label="J’ai vu l’alerte" kind="danger" busy={busy} onPress={() => void act('ack')} /> : null}
       {urgent && alert.seen ? <Notice icon="eye" title="Vous avez vu cette alerte">{alarm ? 'Le son est arrêté. Touchez « Tout va bien » quand l’enfant est en sécurité.' : 'Le son est arrêté.'}</Notice> : null}
       {mapView && !desktop ? <View style={{ height: 240, borderRadius: 18, overflow: 'hidden' }}>{mapView}</View> : null}
-      {status && alert.type !== 'battery_low' ? <Row icon={status.icon} tone={status.tone} title={status.title} detail={status.detail} /> : null}
+      {status && alert.type !== 'battery_low' ? <Group><Row icon={status.icon} tone={status.tone} title={status.title} detail={status.detail} /></Group> : null}
       {alert.type === 'battery_low' ? <Txt>Rechargez la puce dès que possible. Quand elle est vide, vous ne voyez plus la position de {alert.childName}.</Txt> : null}
       {alert.type === 'device_offline' ? <Txt>La puce est peut-être éteinte, déchargée ou sans réseau. Si vous êtes inquiet, appelez un proche et allez à la dernière position.</Txt> : null}
       {error ? <Notice tone="danger" icon="alert-circle" title={error} /> : null}
       {child?.position && alert.type !== 'battery_low' && alert.type !== 'zone_entry' ? (
-        <Button label={`Rejoindre ${alert.childName}`} icon="navigate" onPress={() => nav.navigate('Guide', { childId: alert.childId })} />
+        <Button label={`Rejoindre ${alert.childName}`} icon="navigate" kind={alert.seen || alert.resolvedAt ? 'primary' : 'secondary'} onPress={() => nav.navigate('Guide', { childId: alert.childId })} />
       ) : null}
-      {!alert.resolvedAt && alarm ? <Button label="Tout va bien" icon="checkmark" kind="secondary" busy={busy} onPress={() => void resolve()} /> : null}
+      {!alert.resolvedAt && alarm ? <Button label="Tout va bien" kind="secondary" busy={busy} onPress={() => void resolve()} /> : null}
       {alarm || alert.type === 'device_offline' ? (
         <Group title="Appeler">
-          {relatives.map((m) => <Row key={m.userId} icon="call" title={m.fullName} detail={m.phone} onPress={() => void Linking.openURL(`tel:${m.phone}`)} />)}
-          {members && !relatives.length && child?.role === 'primary' ? <Row icon="person-add" title="Ajouter un proche à appeler" detail="Invitez-le : son numéro apparaîtra ici." onPress={() => nav.navigate('Family', { childId: alert.childId })} /> : null}
-          {emergency ? <Row icon="medkit" tone="danger" title="Police ou secours" detail={emergency} onPress={() => void Linking.openURL(`tel:${emergency}`)} /> : null}
+          {relatives.map((m) => <Row key={m.userId} action icon="call-outline" title={m.fullName} detail={m.phone} onPress={() => void Linking.openURL(`tel:${m.phone}`)} />)}
+          {members && !relatives.length && child?.role === 'primary' ? <Row action title="Ajouter un proche à appeler" detail="Invitez-le : son numéro apparaîtra ici." onPress={() => nav.navigate('Family', { childId: alert.childId })} /> : null}
+          {emergency ? <Row danger icon="call-outline" title="Police ou secours" detail={emergency} onPress={() => void Linking.openURL(`tel:${emergency}`)} /> : null}
         </Group>
       ) : null}
       {seenBy.length ? <Txt v="small">Vue par {seenBy.join(', ')}.</Txt> : null}
