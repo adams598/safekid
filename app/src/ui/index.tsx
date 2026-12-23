@@ -47,16 +47,6 @@ export function Button({ label, onPress, kind = 'primary', icon, busy, disabled,
   );
 }
 
-export function IconButton({ icon, label, onPress, raised }: { icon: string; label: string; onPress: () => void; raised?: boolean }) {
-  const c = useColors();
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
-      style={(s) => [ui.iconButton, raised && [ui.shadow, { backgroundColor: c.surface }], pressed(s)]}>
-      <Icon name={icon} color={c.accent} />
-    </Pressable>
-  );
-}
-
 export function Field({ label, error, hint, secret, ...p }: TextInputProps & { label: string; error?: string; hint?: string; secret?: boolean }) {
   const c = useColors();
   const [focus, setFocus] = useState(false);
@@ -119,14 +109,14 @@ export function Row({ icon, tone = 'accent', title, detail, onPress, right, dang
 export function ToggleRow({ title, detail, value, onChange, disabled }: { title: string; detail?: string; value: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
   const c = useColors();
   return (
-    <View style={ui.row}>
+    <Pressable accessible={false} tabIndex={-1} disabled={disabled} onPress={() => onChange(!value)} style={ui.row}>
       <View style={{ flex: 1, minWidth: 0 }}>
         <Txt>{title}</Txt>
         {detail ? <Txt v="small">{detail}</Txt> : null}
       </View>
       <Switch accessibilityLabel={title} value={value} onValueChange={onChange} disabled={disabled} trackColor={{ true: c.accent, false: c.control }}
         thumbColor="#FFFFFF" {...(Platform.OS === 'web' ? ({ activeThumbColor: '#FFFFFF' } as object) : null)} />
-    </View>
+    </Pressable>
   );
 }
 
@@ -265,7 +255,6 @@ export function useAction(errorText: (e: unknown) => string) {
 
 export const ui = StyleSheet.create({
   button: { minHeight: 54, borderRadius: 14, paddingHorizontal: 20, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
-  iconButton: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   shadow: { shadowColor: '#000', shadowOpacity: 0.14, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 4 },
   field: { borderRadius: 12, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', minHeight: 52 },
   showPassword: { minHeight: 48, minWidth: 56, alignItems: 'flex-end', justifyContent: 'center' },

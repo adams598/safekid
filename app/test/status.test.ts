@@ -37,6 +37,7 @@ test('phone numbers become international', () => {
   expect(internationalPhone(by('CM'), '237677001122')).toBe('+237677001122');
   expect(internationalPhone(by('FR'), '06 12 34 56 78')).toBe('+33612345678');
   expect(internationalPhone(by('CG'), '06 612 34 56')).toBe('+242066123456');
+  expect(internationalPhone(by('CM'), '699 45 67')).toBeNull();
   expect(internationalPhone(by('CM'), '+33 6 12 34 56 78')).toBe('+33612345678');
 });
 test('decodes a route line', () => {

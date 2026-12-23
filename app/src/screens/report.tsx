@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 import { errorText } from '../api/client';
 import { useChild, useReport } from '../api/store';
 import { savePdf } from '../lib/printer';
@@ -44,6 +44,7 @@ export function ReportScreen() {
             {figure(String(data.totals.daysWithData), data.totals.daysWithData > 1 ? 'jours avec positions' : 'jour avec positions')}
           </View>
           <Button label="Enregistrer en PDF" icon="download-outline" busy={pdf.busy} onPress={() => void pdf.run(() => savePdf(reportHtml(data, title)))} />
+          {Platform.OS === 'web' ? <Txt v="small">Une fenêtre d’impression s’ouvre. Choisissez « Enregistrer en PDF ».</Txt> : null}
           {pdf.error ? <Notice tone="danger" icon="alert-circle" title={pdf.error} /> : null}
           {[...data.days].reverse().map((d) => (
             <Group key={d.date} title={reportDay(d.date).replace(/^./, (x) => x.toUpperCase())}>

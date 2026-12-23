@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import React, { useEffect, useState } from 'react';
 import { Linking, Platform } from 'react-native';
-import { api, errorText } from '../api/client';
+import { api, ApiError, errorText } from '../api/client';
 import { useChildren, useNow, useSession, useSessions } from '../api/store';
 import { User } from '../api/types';
 import { countryOf, internationalPhone } from '../lib/countries';
@@ -39,6 +39,7 @@ export function Settings() {
         <Row icon="mail-open-outline" title="J’ai reçu un code" detail="Suivre l’enfant d’un proche" onPress={() => nav.navigate('Join')} />
       </Group>
       <Group>
+        <Row icon="shield-checkmark-outline" title="Vie privée" detail="Qui voit quoi, et combien de temps" onPress={() => nav.navigate('Privacy')} />
         <Row icon="log-out-outline" title="Me déconnecter" onPress={() => void out()} />
         <Row icon="trash-outline" danger title="Supprimer mon compte" onPress={() => nav.navigate('DeleteAccount')} />
       </Group>
@@ -54,7 +55,9 @@ export function Account() {
   const [phone, setPhone] = useState(user?.phone ?? '');
   const [email, setEmail] = useState(user?.email ?? '');
   const save = () => run(async () => {
-    const r = await api<{ user: User }>('PATCH', '/me', { fullName, phone: internationalPhone(countryOf(user?.country), phone), email: email.trim() || null });
+    const international = internationalPhone(countryOf(user?.country), phone);
+    if (!international) throw new ApiError(400, 'invalid', 'Ce numéro de téléphone n’est pas complet. Vérifiez-le.');
+    const r = await api<{ user: User }>('PATCH', '/me', { fullName, phone: international, email: email.trim() || null });
     setUser(r.user);
     nav.goBack();
   });
@@ -112,6 +115,23 @@ export function Devices() {
   );
 }
 
+export function Privacy() {
+  return (
+    <Screen title="Vie privée">
+      <Group title="Qui voit la position de l’enfant ?" footer="Pour voir la liste ou retirer quelqu’un : ouvrez l’enfant, puis « Famille et proches ».">
+        <Row icon="people-outline" title="Le parent responsable et les proches qu’il a invités" detail="Personne d’autre dans l’application." />
+        <Row icon="server-outline" title="Les positions sont gardées sur le serveur de SafeKid" detail="Il en a besoin pour vous les montrer et vous prévenir." />
+      </Group>
+      <Group title="Combien de temps ?">
+        <Row icon="time-outline" title="Environ 3 mois" detail="Les positions plus anciennes sont effacées automatiquement." />
+      </Group>
+      <Group title="Tout effacer">
+        <Row icon="trash-outline" title="Supprimer un enfant ou votre compte" detail="Efface aussitôt ses positions, ses lieux, ses alertes et ses rapports." />
+      </Group>
+    </Screen>
+  );
+}
+
 export function DeleteAccount() {
   const { signOut } = useSession();
   const { data } = useChildren();
@@ -127,7 +147,7 @@ export function DeleteAccount() {
     <Screen title="Supprimer mon compte">
       {owned.length ? (
         <Notice tone="danger" icon="warning" title={`${owned.join(', ')} : tout sera effacé pour toute la famille`}>
-          Pour éviter cela, confiez d’abord la responsabilité à un proche, dans « Famille et proches ».
+          Positions, lieux, alertes et rapports : effacés tout de suite et pour toujours. Pour éviter cela, invitez un proche s’il n’y en a pas encore, puis confiez-lui la responsabilité dans « Famille et proches ».
         </Notice>
       ) : <Txt>Votre compte et vos informations seront effacés.</Txt>}
       <Field label="Votre mot de passe" value={password} onChangeText={setPassword} secret autoComplete="current-password" />

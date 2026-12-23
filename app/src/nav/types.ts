@@ -6,7 +6,7 @@ export type Routes = {
   Login: undefined;
   Register: undefined;
   Forgot: undefined;
-  Main: undefined;
+  Main: { screen: 'Map' | 'Alerts' | 'Settings' } | undefined;
   AddChild: undefined;
   Child: OfChild;
   Chip: OfChild & { first?: boolean };
@@ -19,6 +19,7 @@ export type Routes = {
   Join: undefined;
   Account: undefined;
   Password: undefined;
+  Privacy: undefined;
   Devices: undefined;
   DeleteAccount: undefined;
 };

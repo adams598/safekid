@@ -40,6 +40,7 @@ export const LeafletMap = forwardRef<MapHandle, MapProps>(function LeafletMap(p,
     const g = shapes.current!;
     g.clearLayers();
     p.circles?.forEach((c) => L.circle([c.center.lat, c.center.lng], { radius: c.radiusM, color: PLACE_COLOR, weight: 2, fillOpacity: 0.14, interactive: false }).addTo(g));
+    p.circles?.forEach((c) => c.name && L.tooltip({ permanent: true, direction: 'bottom', className: 'safekid-place' }).setLatLng([c.center.lat - c.radiusM / 111_320, c.center.lng]).setContent(document.createTextNode(c.name) as unknown as HTMLElement).addTo(g));
     if (p.route?.length) L.polyline(p.route.map((r) => [r.lat, r.lng]), { color: ROUTE_COLOR, weight: 6, interactive: false }).addTo(g);
     p.markers?.forEach((m) => {
       if (m.accuracyM && m.accuracyM > 40) {
@@ -53,7 +54,11 @@ export const LeafletMap = forwardRef<MapHandle, MapProps>(function LeafletMap(p,
   }, [p.markers, p.circles, p.route]);
 
   useImperativeHandle(ref, () => ({
-    focus: (c, zoom = 16) => void map.current?.setView([c.lat, c.lng], zoom, { animate: animate() }),
+    focus: (c, zoom = 16) => void map.current?.invalidateSize().setView([c.lat, c.lng], zoom, { animate: animate() }),
+    follow: (from, to) => {
+      const m = map.current;
+      if (m?.getBounds().contains([from.lat, from.lng]) && !m.getBounds().pad(-0.15).contains([to.lat, to.lng])) m.panTo([to.lat, to.lng], { animate: animate() });
+    },
     fit: (points) => {
       if (points.length) map.current?.fitBounds(L.latLngBounds(points.map((x) => [x.lat, x.lng])), { padding: [60, 60], maxZoom: 16, animate: animate() });
     },

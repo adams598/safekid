@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { Linking, Platform, Share, View } from 'react-native';
 import { api, errorText } from '../api/client';
 import { useChild, useMembers, useRefresh, useSession } from '../api/store';
-import { Child, Member } from '../api/types';
+import { Child, Invitation, Member } from '../api/types';
+import { copyText } from '../lib/copy';
 import { useNav, useParams } from '../nav/types';
 import { Button, Field, Group, Loading, Notice, Row, Screen, Txt, useAction, useColors, useConfirm } from '../ui';
 
@@ -16,14 +17,22 @@ export function Family() {
   const { busy, error, run } = useAction(errorText);
   const c = useColors();
   const [label, setLabel] = useState<string>();
-  const [made, setMade] = useState<{ code: string; label: string }>();
+  const [made, setMade] = useState<{ id: string; code: string; label: string }>();
   const [open, setOpen] = useState<string>();
+  const [info, setInfo] = useState<string>();
   const primary = child?.role === 'primary';
 
   const invite = () => run(async () => {
-    const r = await api<{ code: string }>('POST', `/children/${childId}/invitations`, { label });
-    setMade({ code: `${r.code.slice(0, 4)}-${r.code.slice(4)}`, label: label! });
+    const r = await api<{ code: string; invitation: Invitation }>('POST', `/children/${childId}/invitations`, { label });
+    setInfo(undefined);
+    setMade({ id: r.invitation.id, code: `${r.code.slice(0, 4)}-${r.code.slice(4)}`, label: label! });
     setLabel(undefined);
+    await refresh();
+  });
+  const cancel = (i: Invitation) => run(async () => {
+    await api('DELETE', `/children/${childId}/invitations/${i.id}`);
+    if (made?.id === i.id) setMade(undefined);
+    setInfo(`Invitation annulée. Le code pour ${i.label} ne marche plus.`);
     await refresh();
   });
   const remove = async (m: Member) => {
@@ -48,9 +57,12 @@ export function Family() {
           <Txt v="small" center>Valable 7 jours, pour une seule personne. Envoyez-le uniquement à {made.label}.</Txt>
           <Button label="Envoyer par WhatsApp" icon="logo-whatsapp" onPress={() => void Linking.openURL(`https://wa.me/?text=${encodeURIComponent(text)}`)} />
           {Platform.OS !== 'web' ? <Button label="Envoyer autrement" icon="share-outline" kind="secondary" onPress={() => void Share.share({ message: text })} /> : null}
+          {copyText ? <Button label="Copier le message" icon="copy-outline" kind="secondary" onPress={() => void copyText!(text).then(() => setInfo('Message copié. Collez-le dans un SMS ou un email.')).catch(() => setInfo('La copie n’a pas marché. Recopiez le code à la main.'))} /> : null}
+          <Txt v="small" center>Envoyez-le maintenant : ce code ne sera plus affiché.</Txt>
           <Button label="C’est fait" kind="plain" onPress={() => setMade(undefined)} />
         </View>
       ) : null}
+      {info ? <Notice icon="information-circle" title={info} /> : null}
       {isPending ? <Loading /> : null}
       {isError && !data ? <Notice tone="warn" icon="cloud-offline-outline" title={errorText(loadError)} action={{ label: 'Réessayer', onPress: () => void refetch() }} /> : null}
       {error ? <Notice tone="danger" icon="alert-circle" title={error} /> : null}
@@ -59,7 +71,7 @@ export function Family() {
         return (
           <Group key={m.userId}>
             <Row icon="person" title={m.me ? `${m.fullName} (vous)` : m.fullName}
-              detail={`${m.role === 'primary' ? 'Parent responsable' : 'Proche'}${m.receivesAlerts ? '' : ' · ne reçoit pas les alertes'}`}
+              detail={`${m.role === 'primary' ? 'Responsable' : 'Proche'}${m.receivesAlerts ? '' : ' · ne reçoit pas les alertes'}`}
               onPress={manage ? () => setOpen(open === m.userId ? undefined : m.userId) : undefined} />
             {!m.me ? <Row icon="call" title="Appeler" detail={m.phone} onPress={() => void Linking.openURL(`tel:${m.phone}`)} /> : null}
             {manage && open === m.userId ? <Row icon="key-outline" title="Confier la responsabilité" onPress={() => void transfer(m)} /> : null}
@@ -70,8 +82,8 @@ export function Family() {
       {data?.invitations.length ? (
         <Group title="Invitations">
           {data.invitations.map((i) => (
-            <Row key={i.id} icon="mail-outline" tone="unknown" title={i.label} detail={i.status === 'declined' ? 'A refusé' : 'En attente de réponse'}
-              right={<Button label="Annuler" kind="plain" onPress={() => void run(async () => { await api('DELETE', `/children/${childId}/invitations/${i.id}`); await refresh(); })} />} />
+            <Row key={i.id} icon="mail-outline" tone="unknown" title={i.label} detail={i.status === 'declined' ? 'A refusé' : 'Code pas encore utilisé'}
+              right={<Button label="Annuler" kind="plain" onPress={() => void cancel(i)} />} />
           ))}
         </Group>
       ) : null}
@@ -83,7 +95,7 @@ export function Family() {
           <Button label="Annuler" kind="plain" onPress={() => setLabel(undefined)} />
         </View>
       ) : null}
-      {data && !primary ? <Txt v="small">Seul le parent responsable peut inviter ou retirer quelqu’un.</Txt> : null}
+      {data && !primary ? <Txt v="small">Seul le responsable de l’enfant peut inviter ou retirer quelqu’un.</Txt> : null}
     </Screen>
   );
 }
@@ -110,6 +122,7 @@ export function Join() {
       <Field label="Code d’invitation" value={code} onChangeText={setCode} autoCapitalize="characters" autoCorrect={false} autoFocus onSubmitEditing={() => void look()} />
       {error ? <Notice tone="danger" icon="alert-circle" title={error} /> : null}
       <Button label="Continuer" busy={busy} disabled={!code.trim()} onPress={() => void look()} />
+      <Notice icon="cube-outline" title="Le code est sur la boîte de la puce ?" action={{ label: 'Ajouter mon enfant', onPress: () => nav.navigate('AddChild') }}>Ce n’est pas ici.</Notice>
     </Screen>
   );
 }

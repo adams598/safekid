@@ -84,25 +84,33 @@ export function Register() {
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [tried, setTried] = useState(false);
+  const international = internationalPhone(country, phone);
+  const wrong = {
+    name: fullName.trim() ? undefined : 'Indiquez votre nom.',
+    phone: international ? undefined : phone.trim() ? 'Ce numéro n’est pas complet. Vérifiez-le.' : 'Indiquez votre numéro de téléphone.',
+    password: password.length >= 8 ? undefined : 'Au moins 8 caractères.',
+  };
   const submit = () => {
-    if (!fullName.trim()) return setError('Indiquez votre nom.');
-    if (!phone.trim()) return setError('Indiquez votre numéro de téléphone.');
-    if (password.length < 8) return setError('Le mot de passe doit avoir au moins 8 caractères.');
+    setTried(true);
+    setError(undefined);
+    if (wrong.name || wrong.phone || wrong.password) return;
     void run(async () => {
       const r = await api<AuthReply>('POST', '/auth/register', withDevice({
-        fullName, phone: internationalPhone(country, phone), password, country: country.code, ...(email.trim() ? { email: email.trim() } : {}),
+        fullName, phone: international, password, country: country.code, ...(email.trim() ? { email: email.trim() } : {}),
       }));
       await signIn(r.token, r.user);
     });
   };
   return (
     <Screen title="Créer mon compte">
-      <Field label="Votre nom" value={fullName} onChangeText={setName} autoComplete="name" textContentType="name" />
+      <Field label="Votre nom" error={tried ? wrong.name : undefined} value={fullName} onChangeText={setName} autoComplete="name" textContentType="name" />
       <CountryField value={country} onChange={setCountry} />
-      <Field label="Votre numéro de téléphone" value={phone} onChangeText={setPhone} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" />
-      <Field label="Choisissez un mot de passe" hint="Au moins 8 caractères. Notez-le dans un endroit sûr." value={password} onChangeText={setPassword} secret autoComplete="new-password" textContentType="newPassword" />
+      <Field label="Votre numéro de téléphone" error={tried ? wrong.phone : undefined} value={phone} onChangeText={setPhone} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" />
+      <Field label="Choisissez un mot de passe" error={tried ? wrong.password : undefined} hint="Au moins 8 caractères. Notez-le dans un endroit sûr." value={password} onChangeText={setPassword} secret autoComplete="new-password" textContentType="newPassword" onSubmitEditing={submit} />
       <Field label="Votre email (facultatif)" hint="Utile si vous oubliez votre mot de passe." value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" onSubmitEditing={submit} />
       {error ? <Notice tone="danger" icon="alert-circle" title={error} /> : null}
+      {tried && (wrong.name || wrong.phone || wrong.password) ? <Txt v="small" center>Corrigez les cases en rouge ci-dessus.</Txt> : null}
       <Button label="Créer mon compte" busy={busy} onPress={submit} />
     </Screen>
   );
@@ -118,7 +126,7 @@ export function Login() {
   const submit = () => {
     if (!login.trim() || !password) return setError('Indiquez votre numéro et votre mot de passe.');
     void run(async () => {
-      const id = login.includes('@') ? login.trim() : internationalPhone(country, login);
+      const id = login.includes('@') ? login.trim() : internationalPhone(country, login) ?? login;
       const r = await api<AuthReply>('POST', '/auth/login', withDevice({ login: id, password }));
       await signIn(r.token, r.user);
     });

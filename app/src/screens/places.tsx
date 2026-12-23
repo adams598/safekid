@@ -1,4 +1,5 @@
-import React, { useMemo, useRef, useState } from 'react';
+import { usePreventRemove } from '@react-navigation/native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, errorText } from '../api/client';
@@ -20,6 +21,11 @@ const KINDS: { value: ZoneKind; label: string; name: string; icon: string }[] = 
 ];
 const SIZES = [{ value: 100, label: 'Petit (100 m)' }, { value: 150, label: 'Moyen (150 m)' }, { value: 300, label: 'Grand (300 m)' }, { value: 1000, label: 'Quartier (1 km)' }];
 
+const alertsOf = (z: Zone) =>
+  !z.active ? 'En pause : aucune alerte'
+    : z.notifyExit && z.notifyEntry ? 'Alerte au départ et à l’arrivée'
+      : z.notifyExit ? 'Alerte au départ' : z.notifyEntry ? 'Alerte à l’arrivée seulement' : 'Aucune alerte';
+
 export function Places() {
   const { childId } = useParams<'Places'>();
   const child = useChild(childId);
@@ -35,13 +41,13 @@ export function Places() {
         <Group>
           {list.map((z) => (
             <Row key={z.id} icon={KINDS.find((k) => k.value === z.kind)?.icon} tone="ok" title={z.name}
-              detail={!z.active ? 'En pause : pas d’alerte' : z.notifyExit ? `Alerte au-delà de ${z.radiusM} m` : 'Pas d’alerte de départ'}
+              detail={alertsOf(z)}
               onPress={primary ? () => nav.navigate('Place', { childId, zoneId: z.id }) : undefined} />
           ))}
         </Group>
       ) : zones.data ? <Notice icon="home-outline" title="Aucun lieu pour le moment">Commencez par la maison ou l’école.</Notice> : null}
       {primary ? <Button label="Ajouter un lieu" icon="add" onPress={() => nav.navigate('Place', { childId })} />
-        : <Txt v="small">Seul le parent responsable peut changer les lieux.</Txt>}
+        : <Txt v="small">Seul le responsable de l’enfant peut changer les lieux.</Txt>}
     </Screen>
   );
 }
@@ -80,7 +86,7 @@ function PlaceEditor({ zone }: { zone?: Zone }) {
   const [active, setActive] = useState(zone?.active ?? true);
   const [address, setAddress] = useState('');
 
-  const zoomFor = (r: number) => (r > 500 ? 14 : r > 200 ? 15 : 16);
+  const zoomFor = (r: number) => (r > 500 ? 13 : 15);
   const put = (p: Point) => {
     setPoint(p);
     setHelp(undefined);
@@ -106,20 +112,35 @@ function PlaceEditor({ zone }: { zone?: Zone }) {
       setFinding(undefined);
     }
   };
+  const [leave, setLeave] = useState(false);
+  const draft = JSON.stringify([kind, name, point, radiusM, notifyExit, notifyEntry, active]);
+  const [initial] = useState(draft);
+  usePreventRemove(draft !== initial && !leave, ({ data }) => {
+    void confirm({ title: 'Quitter sans enregistrer ?', message: 'Vos changements sur ce lieu seront perdus.', confirm: 'Quitter', cancel: 'Continuer ici' })
+      .then((ok) => ok && (nav as any).dispatch(data.action));
+  });
+  useEffect(() => {
+    if (!leave) return;
+    if (first || !nav.canGoBack()) nav.reset({ index: 0, routes: [{ name: 'Main' }] });
+    else nav.goBack();
+  }, [leave]);
   const submit = () => save.run(async () => {
     const body = { name: name.trim(), kind, ...point, radiusM, notifyExit, notifyEntry, active };
     if (zone) await api('PATCH', `/children/${childId}/zones/${zone.id}`, body);
     else await api('POST', `/children/${childId}/zones`, body);
     await refresh();
-    if (first) nav.reset({ index: 0, routes: [{ name: 'Main' }] });
-    else nav.goBack();
+    setLeave(true);
   });
   const remove = async () => {
     const ok = await confirm({ title: `Supprimer « ${zone!.name} » ?`, message: `Vous ne serez plus prévenu quand ${child.name} quitte ce lieu.`, confirm: 'Supprimer ce lieu', danger: true });
-    if (ok) await save.run(async () => { await api('DELETE', `/children/${childId}/zones/${zone!.id}`); await refresh(); nav.goBack(); });
+    if (ok) await save.run(async () => { await api('DELETE', `/children/${childId}/zones/${zone!.id}`); await refresh(); setLeave(true); });
   };
 
-  const circles = useMemo(() => (point ? [{ id: 'z', center: point, radiusM }] : []), [point, radiusM]);
+  const zones = useZones(childId).data;
+  const circles = useMemo(() => [
+    ...(zones ?? []).filter((z) => z.id !== zone?.id).map((z) => ({ id: z.id, center: { lat: z.lat, lng: z.lng }, radiusM: z.radiusM, name: z.name })),
+    ...(point ? [{ id: 'z', center: point, radiusM }] : []),
+  ], [zones, zone?.id, point, radiusM]);
   const markers = useMemo<MapMarker[]>(() => [
     ...(point ? [{ id: 'z', point, letter: '', label: name || 'Lieu', color: PLACE_COLOR, look: 'me' as const }] : []),
     ...(child.position ? [{ id: 'c', point: child.position, letter: child.name.slice(0, 1), label: child.name, color: child.color, look: 'old' as const }] : []),
@@ -127,14 +148,16 @@ function PlaceEditor({ zone }: { zone?: Zone }) {
   const sizes = SIZES.some((s) => s.value === radiusM) ? SIZES : [...SIZES, { value: radiusM, label: `${radiusM} m` }];
 
   const mapPart = (
-    <View style={wide ? { flex: 1 } : { height: '40%' }}>
+    <View style={wide ? { flex: 1 } : { height: '32%' }}>
       <SafeMap ref={map} style={{ flex: 1 }} center={point ?? child.position ?? countryOf(user?.country).center} zoom={point || child.position ? zoomFor(radiusM) : 12}
-        circles={circles} markers={markers} onPress={(p) => { setPoint(p); setHelp(undefined); }} />
+        circles={circles} markers={markers} onPress={(p) => { setPoint(p); setHelp(undefined); }}
+        onMarkerPress={(id) => { if (id === 'c' && child.position) { setPoint({ lat: child.position.lat, lng: child.position.lng }); setHelp(undefined); } }} />
       <View style={{ position: 'absolute', top: insets.top + 10, left: 12 }}><BackButton raised /></View>
     </View>
   );
   const form = (
-    <ScrollView style={wide ? { width: 420, flexGrow: 0 } : { flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, paddingTop: wide ? insets.top + 24 : 20, paddingBottom: insets.bottom + 32, gap: 18 }}>
+    <View style={wide ? { width: 420 } : { flex: 1 }}>
+    <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, paddingTop: wide ? insets.top + 24 : 20, paddingBottom: 24, gap: 18 }}>
       <View style={{ gap: 4 }}>
         <Txt v="title">{zone ? zone.name : 'Ajouter un lieu sûr'}</Txt>
         {first ? <Txt color={c.text2}>Étape 3 sur 3</Txt> : null}
@@ -146,7 +169,6 @@ function PlaceEditor({ zone }: { zone?: Zone }) {
           setKind(k);
         }} />
       </View>
-      <Field label="Nom du lieu" value={name} onChangeText={setName} maxLength={40} placeholder="Par exemple : Chez Mamie" />
       <View style={{ gap: 10 }}>
         <Txt v="headline">Où est ce lieu ?</Txt>
         {point ? <Notice tone="ok" icon="checkmark-circle" title="Lieu placé sur la carte">Touchez la carte pour le déplacer.</Notice> : <Txt>Touchez la carte à l’endroit du lieu, ou :</Txt>}
@@ -156,22 +178,26 @@ function PlaceEditor({ zone }: { zone?: Zone }) {
         <Button label="Chercher" icon="search" kind="secondary" busy={finding === 'address'} disabled={!address.trim()} onPress={() => void search()} />
         {help ? <Notice tone="warn" icon="information-circle" title={help} /> : null}
       </View>
+      <Field label="Nom du lieu" value={name} onChangeText={setName} maxLength={40} selectTextOnFocus placeholder="Par exemple : Chez Mamie" />
       <View style={{ gap: 8 }}>
         <Txt v="headline">Taille du lieu</Txt>
         <Txt v="small">C’est le cercle vert sur la carte. Trop petit, il peut donner de fausses alertes.</Txt>
         <Choice label="Taille du lieu" options={sizes} value={radiusM} onChange={(r) => { setRadius(r); if (point) map.current?.focus(point, zoomFor(r)); }} />
       </View>
       <Group>
-        <ToggleRow title="Me prévenir quand il part" value={notifyExit} onChange={setExit} />
-        <ToggleRow title="Me prévenir quand il arrive" value={notifyEntry} onChange={setEntry} />
-        {zone ? <ToggleRow title="Lieu actif" detail="Désactivez-le pendant les vacances, par exemple." value={active} onChange={setActive} /> : null}
+        <ToggleRow title={`Me prévenir quand ${child.name} part`} value={notifyExit} onChange={setExit} />
+        <ToggleRow title={`Me prévenir quand ${child.name} arrive`} value={notifyEntry} onChange={setEntry} />
+        {zone ? <ToggleRow title="Lieu actif" detail="Éteignez-le pour faire une pause, pendant les vacances par exemple." value={active} onChange={setActive} /> : null}
       </Group>
+      {zone ? <Group><Row icon="trash-outline" danger title="Supprimer ce lieu" onPress={() => void remove()} /></Group> : null}
+    </ScrollView>
+    <View style={{ padding: 16, paddingBottom: insets.bottom + 12, gap: 8, borderTopWidth: 1, borderTopColor: c.line, backgroundColor: c.surface }}>
       {save.error ? <Notice tone="danger" icon="alert-circle" title={save.error} /> : null}
       {!point ? <Txt v="small" center>Placez d’abord le lieu sur la carte.</Txt> : null}
       <Button label="Enregistrer" busy={save.busy} disabled={!point || !name.trim()} onPress={() => void submit()} />
       {first ? <Button label="Plus tard" kind="plain" onPress={() => nav.reset({ index: 0, routes: [{ name: 'Main' }] })} /> : null}
-      {zone ? <Group><Row icon="trash-outline" danger title="Supprimer ce lieu" onPress={() => void remove()} /></Group> : null}
-    </ScrollView>
+    </View>
+    </View>
   );
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, flexDirection: wide ? 'row' : 'column', backgroundColor: c.bg }}>

@@ -6,8 +6,9 @@ import { Alert } from '../api/types';
 import { countryOf } from '../lib/countries';
 import { clock, dayLabel, describe, describeAlert, isUrgent } from '../lib/status';
 import { SafeMap } from '../map';
+import { MapMarker } from '../map/types';
 import { useNav, useParams } from '../nav/types';
-import { Button, Group, Loading, Notice, Row, Screen, Txt, useAction, useConfirm } from '../ui';
+import { Button, Group, Loading, Notice, Row, Screen, Txt, useAction, useColors, useConfirm, useLayout } from '../ui';
 
 export function Alerts() {
   const { data, error, isError } = useAlerts();
@@ -20,13 +21,13 @@ export function Alerts() {
   const row = (a: Alert, withDay: boolean) => {
     const d = describeAlert(a);
     const when = `${withDay ? `${dayLabel(a.occurredAt, now)}, ` : ''}${clock(a.occurredAt)}`;
-    return <Row key={a.id} icon={d.icon} tone={d.tone} title={d.title} detail={when} onPress={() => nav.navigate('Alert', { alertId: a.id })} />;
+    return <Row key={a.id} icon={d.icon} tone={a.resolvedAt ? 'unknown' : d.tone} title={d.title} detail={a.resolvedAt ? `${when} · Terminée` : when} onPress={() => nav.navigate('Alert', { alertId: a.id })} />;
   };
   return (
     <Screen title="Alertes" back={false}>
       {Platform.OS === 'web' ? (
-        <Notice tone="warn" icon="desktop-outline" title="Gardez cette page ouverte">
-          Sur ordinateur, vous êtes prévenu seulement si SafeKid reste ouvert. Utilisez aussi l’application sur votre téléphone.
+        <Notice tone="warn" icon="information-circle" title="Gardez cette page ouverte">
+          Dans un navigateur Internet, vous êtes prévenu seulement si cette page reste ouverte.
         </Notice>
       ) : null}
       {isError ? <Notice tone="warn" icon="cloud-offline-outline" title={errorText(error)} action={{ label: 'Réessayer', onPress: () => void refresh() }} /> : null}
@@ -49,6 +50,8 @@ export function AlertDetail() {
   const refresh = useRefresh();
   const confirm = useConfirm();
   const now = useNow();
+  const c = useColors();
+  const desktop = useLayout() === 'desktop';
   const { busy, error, run } = useAction(errorText);
 
   const urgent = alert ? isUrgent(alert) : false;
@@ -58,6 +61,7 @@ export function AlertDetail() {
 
   if (!alert) return <Screen title="Alerte">{isPending ? <Loading /> : <Notice title="Cette alerte n’est plus disponible." />}</Screen>;
   const d = describeAlert(alert);
+  const alarm = alert.type === 'sos' || alert.type === 'zone_exit';
   const act = (what: 'ack' | 'resolve') => run(async () => {
     await api('POST', `/alerts/${alert.id}/${what}`);
     await refresh();
@@ -76,8 +80,9 @@ export function AlertDetail() {
   const status = child ? describe(child, [], now) : null;
   const relatives = (members ?? []).filter((m) => !m.me);
   const emergency = countryOf(user?.country).emergency;
-  const alarm = alert.type === 'sos' || alert.type === 'zone_exit';
-  return (
+  const markers: MapMarker[] = point ? [{ id: 'child', point, letter: alert.childName.slice(0, 1), label: alert.childName, color: child?.color ?? '#5B4B9A', look: urgent ? 'alert' : 'normal' }] : [];
+  const mapView = point && alert.type !== 'battery_low' ? <SafeMap key={`${point.lat},${point.lng}`} style={{ flex: 1 }} center={point} zoom={16} markers={markers} /> : null;
+  const page = (
     <Screen title={d.title} intro={`${dayLabel(alert.occurredAt, now)} à ${clock(alert.occurredAt)}`}>
       {alert.resolvedAt ? (
         <Notice tone="ok" icon="checkmark-circle" title="Alerte terminée">
@@ -85,12 +90,8 @@ export function AlertDetail() {
         </Notice>
       ) : null}
       {urgent && !alert.seen ? <Button label="J’ai vu l’alerte" icon="eye" kind="danger" busy={busy} onPress={() => void act('ack')} /> : null}
-      {point && alert.type !== 'battery_low' ? (
-        <View style={{ height: 240, borderRadius: 18, overflow: 'hidden' }}>
-          <SafeMap key={`${point.lat},${point.lng}`} style={{ flex: 1 }} center={point} zoom={16}
-            markers={[{ id: 'child', point, letter: alert.childName.slice(0, 1), label: alert.childName, color: child?.color ?? '#5B4B9A', look: urgent ? 'alert' : 'normal' }]} />
-        </View>
-      ) : null}
+      {urgent && alert.seen ? <Notice icon="eye" title="Vous avez vu cette alerte">{alarm ? 'Le son est arrêté. Touchez « Tout va bien » quand l’enfant est en sécurité.' : 'Le son est arrêté.'}</Notice> : null}
+      {mapView && !desktop ? <View style={{ height: 240, borderRadius: 18, overflow: 'hidden' }}>{mapView}</View> : null}
       {status && alert.type !== 'battery_low' ? <Row icon={status.icon} tone={status.tone} title={status.title} detail={status.detail} /> : null}
       {alert.type === 'battery_low' ? <Txt>Rechargez la puce dès que possible. Quand elle est vide, vous ne voyez plus la position de {alert.childName}.</Txt> : null}
       {alert.type === 'device_offline' ? <Txt>La puce est peut-être éteinte, déchargée ou sans réseau. Si vous êtes inquiet, appelez un proche et allez à la dernière position.</Txt> : null}
@@ -102,12 +103,15 @@ export function AlertDetail() {
       {alarm || alert.type === 'device_offline' ? (
         <Group title="Appeler">
           {relatives.map((m) => <Row key={m.userId} icon="call" title={m.fullName} detail={m.phone} onPress={() => void Linking.openURL(`tel:${m.phone}`)} />)}
+          {members && !relatives.length && child?.role === 'primary' ? <Row icon="person-add" title="Ajouter un proche à appeler" detail="Invitez-le : son numéro apparaîtra ici." onPress={() => nav.navigate('Family', { childId: alert.childId })} /> : null}
           {emergency ? <Row icon="medkit" tone="danger" title="Police ou secours" detail={emergency} onPress={() => void Linking.openURL(`tel:${emergency}`)} /> : null}
         </Group>
       ) : null}
       {seenBy.length ? <Txt v="small">Vue par {seenBy.join(', ')}.</Txt> : null}
     </Screen>
   );
+  if (!desktop || !mapView) return page;
+  return <View style={{ flex: 1, flexDirection: 'row', backgroundColor: c.bg }}><View style={{ width: 440 }}>{page}</View>{mapView}</View>;
 }
 function useMembersOf(childId?: string) {
   return useMembers(childId ?? '', Boolean(childId)).data?.members;

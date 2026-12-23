@@ -13,6 +13,10 @@ export const SafeMap = forwardRef<MapHandle, MapProps>(function SafeMap(p, ref) 
   const map = useRef<MapView>(null);
   useImperativeHandle(ref, () => ({
     focus: (c, zoom = 16) => map.current?.animateToRegion({ ...at(c), latitudeDelta: span(zoom), longitudeDelta: span(zoom) }, 400),
+    follow: (from, to) => void map.current?.getMapBoundaries().then(({ northEast: ne, southWest: sw }) => {
+      const sees = (q: Point) => q.lat < ne.latitude && q.lat > sw.latitude && q.lng < ne.longitude && q.lng > sw.longitude;
+      if (sees(from) && !sees(to)) map.current?.animateCamera({ center: at(to) }, { duration: 400 });
+    }),
     fit: (points) => map.current?.fitToCoordinates(points.map(at), { edgePadding: { top: 90, right: 60, bottom: 60, left: 60 }, animated: true }),
   }));
   const zoom = p.zoom ?? 15;

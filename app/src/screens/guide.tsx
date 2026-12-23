@@ -15,6 +15,8 @@ import { BackButton, Button, Choice, Group, Loading, Notice, Row, Screen, Txt, u
 const STEP_ICON: Record<string, string> = { LEFT: 'arrow-back', RIGHT: 'arrow-forward' };
 const stepIcon = (m: string) => Object.entries(STEP_ICON).find(([k]) => m.includes(k))?.[1] ?? 'arrow-up';
 
+let lastMode: 'walk' | 'drive' = 'walk';
+
 export function Guide() {
   const { childId } = useParams<'Guide'>();
   const child = useChild(childId);
@@ -23,7 +25,7 @@ export function Guide() {
   const wide = useLayout() !== 'phone';
   const now = useNow();
   const map = useRef<MapHandle>(null);
-  const [mode, setMode] = useState<'walk' | 'drive'>('walk');
+  const [mode, setMode] = useState(lastMode);
   const [me, setMe] = useState<Point | null>();
   const [route, setRoute] = useState<Route>();
   const [problem, setProblem] = useState<string>();
@@ -80,7 +82,7 @@ export function Guide() {
       <Txt v="title">Rejoindre {child.name}</Txt>
       {old ? <Notice tone="warn" icon="time" title={`Position reçue ${ago(position.at, now)}`}>{`${child.name} a pu bouger depuis.`}</Notice>
         : <Txt v="small">Position reçue {ago(position.at, now)}</Txt>}
-      <Choice label="Comment y allez-vous ?" options={[{ value: 'walk', label: 'À pied' }, { value: 'drive', label: 'En voiture' }]} value={mode} onChange={setMode} />
+      <Choice label="Comment y allez-vous ?" options={[{ value: 'walk', label: 'À pied' }, { value: 'drive', label: 'En voiture' }]} value={mode} onChange={(m) => { lastMode = m; setMode(m); }} />
       {me === undefined ? <Txt v="small">Recherche de votre position…</Txt> : null}
       {me === null ? (
         <Notice tone="warn" icon="locate" title="Nous ne savons pas où vous êtes" action={{ label: 'Réessayer', onPress: locate }}>
@@ -88,7 +90,8 @@ export function Guide() {
         </Notice>
       ) : null}
       {route ? <Txt v="large">{durationText(route.durationS)} <Txt color={c.text2}>({distanceText(route.distanceM)})</Txt></Txt> : null}
-      {me && !route && problem !== undefined ? <Txt v="headline">À environ {distanceText(metersBetween(me, position))} de vous, à vol d’oiseau</Txt> : null}
+      {me && !route && problem !== undefined ? <Txt v="headline">À environ {distanceText(metersBetween(me, position))} de vous, en ligne droite</Txt> : null}
+      {me ? <Txt v="small">Le point bleu, c’est vous.</Txt> : null}
       {problem ? <Notice tone="warn" icon="alert-circle" title={problem} /> : null}
       <Button label="Me guider avec Google Maps" icon="navigate" onPress={openMaps} />
       {route?.steps.length ? (

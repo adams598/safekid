@@ -17,6 +17,10 @@ const Bridge = forwardRef<MapHandle>(function Bridge(_p, ref) {
       map?.panTo(c);
       map?.setZoom(zoom);
     },
+    follow: (from, to) => {
+      const bounds = map?.getBounds();
+      if (bounds?.contains(from) && !bounds.contains(to)) map?.panTo(to);
+    },
     fit: (points) => {
       if (!map || !points.length) return;
       const bounds = new google.maps.LatLngBounds();

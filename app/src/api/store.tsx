@@ -150,8 +150,8 @@ export const useOpenAlerts = () => {
   const { data } = useAlerts();
   return useMemo(() => (data ?? []).filter((a) => !a.resolvedAt), [data]);
 };
-export const useZones = (childId: string) =>
-  useQuery({ queryKey: ['zones', childId], queryFn: async () => (await api<{ zones: Zone[] }>('GET', `/children/${childId}/zones`)).zones });
+export const useZones = (childId: string, enabled = true) =>
+  useQuery({ enabled, queryKey: ['zones', childId], queryFn: async () => (await api<{ zones: Zone[] }>('GET', `/children/${childId}/zones`)).zones });
 export const useMembers = (childId: string, enabled = true) =>
   useQuery({ enabled, queryKey: ['members', childId], queryFn: () => api<{ members: Member[]; invitations: Invitation[] }>('GET', `/children/${childId}/members`) });
 export const useSessions = () =>

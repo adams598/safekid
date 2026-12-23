@@ -1,4 +1,5 @@
 import { Request, RequestHandler, Router } from 'express';
+import { isPossiblePhoneNumber } from 'libphonenumber-js';
 import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import { Context } from './context';
@@ -50,7 +51,7 @@ export const limiter = (limit: number, minutes: number, key?: (req: Request) => 
 
 export const normalizePhone = (s: string) => s.replace(/[\s().-]/g, '').replace(/^00/, '+');
 const phone = z.string().max(30).transform(normalizePhone)
-  .refine((s) => /^\+[1-9]\d{7,14}$/.test(s), 'Ce numéro de téléphone semble incorrect.');
+  .refine((s) => s.startsWith('+') && isPossiblePhoneNumber(s), 'Ce numéro de téléphone semble incorrect.');
 const email = z.string().trim().toLowerCase().max(200).pipe(z.email('Cette adresse email semble incorrecte.'));
 const password = z.string('Choisissez un mot de passe.').min(8, 'Le mot de passe doit avoir au moins 8 caractères.').max(200, 'Mot de passe trop long.');
 const name = z.string().trim().min(1, 'Indiquez votre nom.').max(80, 'Ce nom est trop long.');
@@ -176,7 +177,7 @@ export function meRouter(ctx: Context): Router {
 
   const confirm = async (userId: string, given: string) => {
     const [u] = await ctx.db.query('SELECT password_hash FROM users WHERE id=$1', [userId]);
-    if (!(await checkPassword(given, u?.password_hash))) throw new HttpError(403, 'bad_password', 'Mot de passe incorrect.');
+    if (!(await checkPassword(given, u?.password_hash))) throw new HttpError(403, 'bad_password', 'Votre mot de passe actuel est incorrect.');
   };
   const perUser = limiter(10, 15, (req) => `me|${req.auth.userId}`);
 

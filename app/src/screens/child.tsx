@@ -15,7 +15,7 @@ export function AddChild() {
   const [guardian, setGuardian] = useState(false);
   const submit = () => {
     if (!name.trim()) return setError('Indiquez le prénom de l’enfant.');
-    if (!guardian) return setError('Confirmez que vous êtes responsable de cet enfant.');
+    if (!guardian) return setError('Touchez la phrase « Je suis son parent… » pour confirmer.');
     void run(async () => {
       const { child } = await api<{ child: Child }>('POST', '/children', { name, guardianConfirmed: true });
       await refresh();
@@ -26,7 +26,7 @@ export function AddChild() {
     <Screen title="Ajouter un enfant" intro="Étape 1 sur 3">
       <Field label="Prénom de l’enfant" value={name} onChangeText={setName} autoFocus maxLength={40} />
       <Group footer="Seules les personnes que vous invitez voient sa position. Les positions sont effacées après environ 3 mois.">
-        <ToggleRow title="Je suis le parent ou le responsable légal de cet enfant" value={guardian} onChange={setGuardian} />
+        <ToggleRow title="Je suis son parent ou son tuteur, ou j’ai leur accord" value={guardian} onChange={(v) => { setGuardian(v); setError(undefined); }} />
       </Group>
       {error ? <Notice tone="danger" icon="alert-circle" title={error} /> : null}
       <Button label="Continuer" busy={busy} onPress={submit} />
@@ -64,11 +64,11 @@ export function Chip() {
         {seen ? (
           <Notice tone="ok" icon="checkmark-circle" title="La puce fonctionne">{`Dernier signal ${ago(seen, now)}.`}</Notice>
         ) : (
-          <Notice icon="hourglass-outline" title="Puce ajoutée. Nous attendons son premier signal.">Allumez-la et placez-la près d’une fenêtre. Cela peut prendre quelques minutes.</Notice>
+          <Notice icon="hourglass-outline" title="Puce ajoutée. Nous attendons son premier signal.">Allumez-la et placez-la près d’une fenêtre. Cela peut prendre quelques minutes. Vous pouvez continuer sans attendre.</Notice>
         )}
         {first ? <Button label="Continuer" onPress={next} /> : null}
         <Group>
-          <Row icon="radio-outline" title="Puce" detail={`Code se terminant par ${child.device.serialEnd}`} />
+          <Row icon="radio-outline" title="Puce" detail={`Numéro se terminant par ${child.device.serialEnd}`} />
           {child.device.battery !== null ? <Row icon="battery-half-outline" title="Batterie" detail={`${child.device.battery} %`} /> : null}
         </Group>
         {error ? <Notice tone="danger" icon="alert-circle" title={error} /> : null}

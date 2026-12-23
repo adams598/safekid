@@ -1,16 +1,17 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Platform, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { errorText } from '../api/client';
-import { useChildren, useNow, useOpenAlerts, useRefresh, useSession } from '../api/store';
-import { Child } from '../api/types';
+import { useChildren, useMembers, useNow, useOpenAlerts, useRefresh, useSession, useZones } from '../api/store';
+import { Child, Point } from '../api/types';
 import { countryOf } from '../lib/countries';
 import { addressOf } from '../lib/geo';
 import { clock, describe, describeAlert, freshness, isUrgent } from '../lib/status';
 import { SafeMap } from '../map';
 import { MapHandle, MapMarker } from '../map/types';
 import { useNav } from '../nav/types';
-import { Avatar, Button, Icon, IconButton, Loading, Notice, toneColors, Txt, ui, useColors, useLayout } from '../ui';
+import { Avatar, Button, Icon, Loading, Notice, toneColors, Txt, ui, useColors, useLayout } from '../ui';
 
 export function Home() {
   const c = useColors();
@@ -35,6 +36,16 @@ export function Home() {
     };
   }), [children, alerts, now]);
 
+  const zones = useZones(selected?.id ?? '', Boolean(selected)).data;
+  const circles = useMemo(() => (zones ?? []).filter((z) => z.active).map((z) => ({ id: z.id, center: { lat: z.lat, lng: z.lng }, radiusM: z.radiusM, name: z.name })), [zones]);
+  const last = useRef<{ id: string; point: Point }>(undefined);
+  useEffect(() => {
+    if (!selected?.position) return;
+    const { id, position } = selected;
+    if (last.current?.id === id) map.current?.follow(last.current.point, position);
+    last.current = { id, point: position };
+  }, [selected?.id, selected?.position?.at]);
+
   const select = (id: string) => {
     setPicked(id);
     const p = children?.find((x) => x.id === id)?.position;
@@ -46,6 +57,14 @@ export function Home() {
     hadPosition.current = true;
     map.current?.focus(selected.position);
   }, [selected?.position]);
+
+  const here = useRef<Point>(undefined);
+  here.current = selected?.position ?? undefined;
+  // The child may have moved while another page covered the map.
+  useFocusEffect(useCallback(() => {
+    const t = setTimeout(() => here.current && map.current?.focus(here.current), 100);
+    return () => clearTimeout(t);
+  }, []));
 
   if (!children) {
     return (
@@ -70,16 +89,21 @@ export function Home() {
         );
       })}
       {children.map((x) => <ChildCard key={x.id} child={x} now={now} open={x.id === selected?.id} onPress={() => select(x.id)} />)}
+      {Platform.OS === 'web' ? <Txt v="small">Gardez cette page ouverte : fermée, elle ne peut pas vous prévenir.</Txt> : null}
       <Button label="Ajouter un enfant" icon="add" kind="plain" onPress={() => nav.navigate('AddChild')} />
     </ScrollView>
   );
   const mapView = (
     <View style={{ flex: 1, minHeight: 200 }}>
       <SafeMap ref={map} style={{ flex: 1 }} center={selected?.position ?? countryOf(user?.country).center} zoom={selected?.position ? 16 : 11}
-        markers={markers} onMarkerPress={select} />
+        markers={markers} circles={circles} onMarkerPress={select} />
       {selected?.position ? (
         <View style={{ position: 'absolute', top: insets.top + 12, right: 12 }}>
-          <IconButton raised icon="locate" label={`Recentrer sur ${selected.name}`} onPress={() => select(selected.id)} />
+          <Pressable accessibilityRole="button" onPress={() => select(selected.id)}
+            style={({ pressed }) => [ui.shadow, { minHeight: 48, borderRadius: 24, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: c.surface, opacity: pressed ? 0.7 : 1 }]}>
+            <Icon name="locate" size={22} color={c.accent} />
+            <Txt v="headline" color={c.accent}>Voir {selected.name}</Txt>
+          </Pressable>
         </View>
       ) : null}
       {!live && !isError ? (
@@ -107,6 +131,8 @@ function ChildCard({ child, now, open, onPress }: { child: Child; now: number; o
     void addressOf({ lat: Number(lat), lng: Number(lng) }).then((a) => current && setAddress(a));
     return () => void (current = false);
   }, [open, lat, lng]);
+  const family = useMembers(child.id, open && child.role === 'primary' && child.zoneCount > 0).data;
+  const alone = family?.members.length === 1 && !family.invitations.length;
   const battery = child.device?.battery;
   const primary = child.role === 'primary';
   return (
@@ -129,6 +155,7 @@ function ChildCard({ child, now, open, onPress }: { child: Child; now: number; o
           {!child.device && primary ? <Button label="Ajouter sa puce" icon="radio-outline" onPress={() => nav.navigate('Chip', { childId: child.id })} /> : null}
           {child.device && !child.zoneCount && primary ? <Button label="Ajouter un lieu sûr" icon="home-outline" onPress={() => nav.navigate('Place', { childId: child.id })} /> : null}
           {child.position ? <Button label={`Rejoindre ${child.name}`} icon="navigate" kind={child.zoneCount || !primary ? 'primary' : 'secondary'} onPress={() => nav.navigate('Guide', { childId: child.id })} /> : null}
+          {alone ? <Button label="Inviter un proche" icon="person-add" kind="secondary" onPress={() => nav.navigate('Family', { childId: child.id })} /> : null}
           <Button label="Lieux, famille et rapports" kind="secondary" onPress={() => nav.navigate('Child', { childId: child.id })} />
         </View>
       ) : null}
@@ -142,10 +169,10 @@ function FirstSteps({ name }: { name: string }) {
   return (
     <ScrollView style={{ backgroundColor: c.bg }} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', alignItems: 'center', padding: 24 }}>
       <View style={{ width: '100%', maxWidth: 440, gap: 20 }}>
-        <Txt v="large">Bonjour {name.split(' ')[0]}</Txt>
+        <Txt v="large">Bonjour {name}</Txt>
         <Txt color={c.text2}>Que voulez-vous faire ?</Txt>
         <Button label="Ajouter mon enfant" icon="person-add" onPress={() => nav.navigate('AddChild')} />
-        <Txt v="small" center>Vous avez la puce en main.</Txt>
+        <Txt v="small" center>Le code est sur la boîte de la puce.</Txt>
         <Button label="J’ai reçu un code" icon="mail-open-outline" kind="secondary" onPress={() => nav.navigate('Join')} />
         <Txt v="small" center>Un parent vous a invité à suivre son enfant.</Txt>
       </View>
