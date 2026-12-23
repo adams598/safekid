@@ -1,62 +1,59 @@
-import express from 'express';
-import { createServer } from 'http';
-import { Server } from 'socket.io';
-import cors from 'cors';
-import helmet from 'helmet';
-import morgan from 'morgan';
-import rateLimit from 'express-rate-limit';
-import dotenv from 'dotenv';
-import { authRouter } from './routes/auth';
-import { childrenRouter } from './routes/children';
-import { zonesRouter } from './routes/zones';
-import { trackingRouter } from './routes/tracking';
-import { directionsRouter } from './routes/directions';
-import { setupSocketHandlers } from './socket';
+import 'dotenv/config';
+import { createServer } from 'node:http';
+import nodemailer from 'nodemailer';
+import { createApp } from './app';
+import { loadConfig } from './config';
+import { Context } from './context';
+import { migrate, openDb } from './db';
+import { createDemoDevices } from './devices';
+import { startJobs } from './jobs';
+import { expoPush } from './push';
+import { attachRealtime } from './realtime';
 
-dotenv.config();
+async function main() {
+  const config = loadConfig(process.env);
+  const db = await openDb({ url: config.DATABASE_URL, localDir: config.LOCAL_DB_DIR });
+  await migrate(db);
+  if (config.NODE_ENV === 'development' && !config.DATABASE_URL) await createDemoDevices({ db });
 
-const app = express();
-const httpServer = createServer(app);
-const io = new Server(httpServer, {
-  cors: {
-    origin: process.env.FRONTEND_URL ?? '*',
-    methods: ['GET', 'POST'],
-  },
+  const transport = config.SMTP_URL ? nodemailer.createTransport(config.SMTP_URL) : null;
+  const ctx: Context = {
+    config,
+    db,
+    fetch,
+    now: () => new Date(),
+    push: expoPush(fetch, config.EXPO_ACCESS_TOKEN),
+    sendMail: transport
+      ? async (to, subject, text) => void (await transport.sendMail({ from: config.MAIL_FROM, to, subject, text }))
+      : config.isProduction
+        ? null
+        : async (to, _subject, text) => console.log(`[email de test pour ${to}]\n${text}`),
+    notifyUsers: () => undefined,
+    disconnectSession: () => undefined,
+  };
+  const http = createServer(createApp(ctx));
+  const io = attachRealtime(http, ctx);
+  const stopJobs = startJobs(ctx);
+  http.listen(config.PORT, () => {
+    console.log(`SafeKid écoute sur http://localhost:${config.PORT}`);
+    console.log(config.DATABASE_URL ? 'Base : PostgreSQL' : `Base locale : ${config.LOCAL_DB_DIR}`);
+    if (!config.GOOGLE_MAPS_API_KEY) console.log('GOOGLE_MAPS_API_KEY absente : pas d’itinéraire dans l’application.');
+  });
+
+  let stopping = false;
+  const stop = async () => {
+    if (stopping) return;
+    stopping = true;
+    stopJobs();
+    await io.close();
+    await db.close();
+    process.exit(0);
+  };
+  process.on('SIGTERM', stop);
+  process.on('SIGINT', stop);
+}
+
+main().catch((e) => {
+  console.error(e.message);
+  process.exit(1);
 });
-
-// ── Middleware ────────────────────────────────────────────────────
-app.use(helmet());
-app.use(cors({ origin: process.env.FRONTEND_URL ?? '*' }));
-app.use(express.json({ limit: '10mb' }));
-app.use(morgan('dev'));
-
-app.use(
-  rateLimit({
-    windowMs: 15 * 60 * 1000,
-    max: 200,
-    message: { error: 'Trop de requêtes, réessayez dans 15 minutes.' },
-  }),
-);
-
-// ── Routes ────────────────────────────────────────────────────────
-app.use('/api/auth', authRouter);
-app.use('/api/children', childrenRouter);
-app.use('/api/zones', zonesRouter);
-app.use('/api/tracking', trackingRouter);
-app.use('/api/directions', directionsRouter);
-
-app.get('/api/health', (_req, res) => {
-  res.json({ status: 'ok', version: '1.0.0', timestamp: new Date().toISOString() });
-});
-
-// ── Socket.io ─────────────────────────────────────────────────────
-setupSocketHandlers(io);
-
-// ── Start ─────────────────────────────────────────────────────────
-const PORT = process.env.PORT ?? 3000;
-httpServer.listen(PORT, () => {
-  console.log(`🛡️  SafeKid Server running on port ${PORT}`);
-  console.log(`   Health: http://localhost:${PORT}/api/health`);
-});
-
-export { io };
